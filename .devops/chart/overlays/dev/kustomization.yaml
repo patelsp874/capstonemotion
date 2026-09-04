@@ -53,7 +53,7 @@ labels:
 images:
   - name: attributeextractor-app
     newName: harbor.capstone.uamishub.com/motion/attributeextractor-app
-    newTag: "af69eb1"
+    newTag: "27fb6ea"
 # Per-component replica count via a JSON6902 `op: replace` (NOT the builtin `replicas:`
 # transformer). dev is ALWAYS a plain Deployment (progressive delivery is prod-only, ADR-037),
 # so a `replicas:` transformer would work here — but the patch form is kept UNIFORM across all
