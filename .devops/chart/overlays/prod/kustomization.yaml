@@ -76,7 +76,7 @@ images:
     # out of the box too. Thereafter NOTHING writes this overlay except the
     # promote-to-prod gate (promote.sh reads staging's live tag and writes it here) —
     # ongoing pushes bump ONLY dev, so prod is never auto-deployed on a commit.
-    newTag: v0.0.0
+    newTag: "af69eb1"
 # Prod runs more replicas; quota ceiling is higher (§3.2).
 # Per-component replica count via a JSON6902 `op: replace` (NOT the builtin `replicas:`
 # transformer, which is hard-wired to Deployment/StatefulSet/ReplicaSet/RC and ERRORS on a
