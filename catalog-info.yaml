@@ -1,0 +1,46 @@
+# catalog-info.yaml — registers this app in The Process software catalog (P5).
+# catalog:register (the Scaffolder's last step) points here; The Process catalog then
+# tracks the component, its owner team, and its TechDocs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: attributeextractor
+  # Rendered via the `dump` filter (JSON-encode -> a valid YAML double-quoted scalar) --
+  # `description` is the one truly free-text, student-typed field in this file (appName/
+  # team/semester are all regex-constrained slugs or platform-controlled enums, so they
+  # cannot carry YAML-special characters). An unquoted substitution here broke
+  # catalog:register outright on ANY description containing a colon+space (e.g. "My app:
+  # does X") -- YAML parsed the key correctly but choked on the value, `catalog:register`
+  # 400'd, and the whole scaffold died with a stranded, un-registered GitHub repo and NO
+  # tenant claim ever emitted (confirmed live, task #10, 2026-08-19). `dump` handles every
+  # YAML-special case (colons, leading quotes/`#`/`@`, brackets, all-digit strings, etc.),
+  # not just the colon. See _tools/compose_lib.py's JENV.filters['dump'] mirror below --
+  # the two render engines share this contract and must not drift.
+  description: "A UA-MIS capstone project for motion"
+  annotations:
+    # TechDocs built from the in-repo mkdocs.yml (techdocs-ref: dir = this repo).
+    backstage.io/techdocs-ref: dir:.
+    # Link the catalog entity back to its source for the "View Source" action.
+    github.com/project-slug: UA-MIS/attributeextractor
+    # Readable cohort name (org convention "Capstone {Season} {Year}"). The machine
+    # slug is the tag below; this annotation is the human-facing display.
+    capstone.uamishub.com/cohort: Capstone Fall 2026
+  tags:
+    - capstone
+    # Cohort SLUG (lowercase, e.g. 2026-fall) — catalog tags forbid spaces/uppercase,
+    # so this is the slug; the readable name is the cohort annotation above.
+    - 2026-fall
+  links:
+    # Dev ingress host — MUST match the .devops dev overlay's ingress host
+    # (<app>.dev.capstone.uamishub.com; no team segment — appName is globally
+    # unique). The domain is the live platform domain (capstone.uamishub.com); it is
+    # rendered here so the catalog link is a valid URL (a literal <platform-domain>
+    # placeholder fails catalog:register's URL policy check).
+    - title: App (dev)
+      url: https://attributeextractor.dev.capstone.uamishub.com
+spec:
+  type: service
+  lifecycle: experimental
+  # Owner = the team's GitHub Team / AppProject / OIDC group (the canonical <name>
+  # slug, D-026). Resolves to a Group entity ingested from the UA-MIS org.
+  owner: group:default/motion

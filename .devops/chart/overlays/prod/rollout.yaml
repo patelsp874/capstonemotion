@@ -1,0 +1,171 @@
+# PROD-ONLY progressive-delivery workload (ADR-037 env-based canary policy). This file is
+# referenced by overlays/prod/kustomization.yaml ONLY for a single-component web project
+# (values.single); that same overlay `$patch: delete`s the base Deployment of the same name,
+# so prod runs this Argo Rollouts `Rollout` INSTEAD of the plain Deployment. dev / staging /
+# preview never reference this file — they keep the base Deployment (rolling update).
+#
+# The pod `template` below is a DELIBERATE MIRROR of base/deployments.yaml's pod template —
+# kustomize cannot retype a Deployment into a Rollout, so the Rollout must carry the full
+# container spec itself. KEEP THE POD TEMPLATE IN SYNC WITH base/deployments.yaml (container
+# image seam, env/PORT/APP_SECRET/DATABASE_URL wiring, probes, resources, securityContext,
+# serviceAccountName, automountServiceAccountToken, soft pod-antiAffinity). Both are rendered
+# once at scaffold time from the SAME `values`, so a fresh scaffold is always consistent; this
+# note guards future edits to the shared workload shape — INCLUDING the D-123 migration
+# initContainer: prod is the ONE env where the base Deployment is deleted, so a migration
+# block added to base/deployments.yaml and NOT to this file would silently skip migrations in
+# production only (the exact class of bug D-123 fixes). Both blocks are byte-identical.
+#
+# Same selector + labels as the base Deployment/Service, so the ONE Service (services.yaml,
+# selecting on name+component — no rollouts-pod-template-hash) routes traffic to this Rollout's
+# stable+canary ReplicaSets. The prod overlay's JSON6902 replicas patch (#340) targets THIS
+# Rollout GVK (argoproj.io/Rollout) — the builtin `replicas:` transformer errors on a Rollout,
+# hence a patch — and the prod PDB (#346) selects these pods by label (kind-agnostic).
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: attributeextractor-app
+  labels:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: app
+  annotations:
+    # Reloader (FIX-9/D-065) — MIRRORS base/deployments.yaml's annotation per this
+    # file's own KEEP-IN-SYNC note above. Reloader supports Argo Rollouts natively:
+    # a secret change here advances through the SAME canary steps as an image bump
+    # (25% -> 50% -> 100%), not a hard replace-all-pods restart.
+    secret.reloader.stakater.com/reload: "attributeextractor-secret,attributeextractor-db"
+spec:
+  replicas: 1   # overlays/prod patches this to 3 (JSON6902 replace, targets the Rollout GVK).
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: attributeextractor
+      app.kubernetes.io/component: app
+  # Basic Canary that AUTO-COMPLETES with NO human and NO kubectl plugin (Basic Canary =
+  # no traffic-routing plugin/service mesh wired up, so weight is approximated by the
+  # stable/canary ReplicaSet replica-count ratio behind the ONE Service both share, see
+  # ../../base/services.yaml). Every new image bump (the prod promote gate) steps
+  # 25% -> (30s) -> 50% -> (30s) -> 100%, auto-advancing on TIMED pauses (not an indefinite
+  # empty pause), then promotes to 100% and scales the old ReplicaSet to 0 on its own.
+  # scaleDownDelaySeconds is intentionally NOT set (default 30s), so the old revision is
+  # cleaned up promptly after promotion — no ImagePullBackOff pod left held forever. The
+  # FIRST-ever deploy on a fresh tenant SKIPS these steps and goes straight to 100% (Argo
+  # Rollouts has no prior stable revision to canary against yet), so a brand-new app comes up
+  # clean without a stuck initial rollout.
+  #
+  # Want a MANUAL hold gate? Replace a timed `pause` below with a bare `pause:` that has no
+  # `duration:` (an empty pause step pauses INDEFINITELY until promoted) and promote it with
+  # `kubectl argo rollouts promote attributeextractor-app -n motion-prod`
+  # (requires the kubectl-argo-rollouts plugin installed locally). The DEFAULT here stays
+  # fully automatic — see docs/operator/progressive-delivery.md.
+  strategy:
+    canary:
+      steps:
+        - setWeight: 25
+        - pause: { duration: 30s }
+        - setWeight: 50
+        - pause: { duration: 30s }
+        - setWeight: 100
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: attributeextractor
+        app.kubernetes.io/component: app
+    spec:
+      serviceAccountName: attributeextractor
+      automountServiceAccountToken: false
+      # Soft (preferred) pod anti-affinity — MIRRORS base/deployments.yaml. `preferred` keeps
+      # it a no-op below replicas>1 and spreads prod's 3 replicas across nodes for drain/HA.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: attributeextractor
+                    app.kubernetes.io/component: app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # SEAM: overlays override registry + tag via kustomize images: (entry name
+          # = `<appName>-<component>`, matching .devops/components.yaml `image`).
+          image: attributeextractor-app:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Container port — single source is this component's `port` in components.yaml.
+            - name: PORT
+              value: "8080"
+            # Proof-of-secret-path; optional + deletionPolicy Delete on the ExternalSecret
+            # means a fresh repo with nothing in Vault still starts (M4 zero-config).
+            - name: APP_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: attributeextractor-secret
+                  key: APP_SECRET
+                  optional: true
+            # DATABASE_URL — same source selection as base/deployments.yaml (ADR-033):
+            # auto-DB (mysql|postgres) -> `<appName>-db`; bring-your-own -> `<appName>-secret`.
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: attributeextractor-db       # auto-DB: DSN assembled by database.externalsecret.yaml (ADR-033)
+                  key: DATABASE_URL
+                  optional: true
+          # Probes hit the pod DIRECTLY (not via the Ingress), so every component
+          # serves /healthz at the container root regardless of its ingress `path`.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          # startupProbe GATES the liveness probe until the app has actually come up.
+          # Slow cold starts (a JVM backend under the 500m CPU limit takes 18-26s to
+          # serve /healthz) otherwise eat one liveness SIGTERM (exit 143) restart on
+          # every new pod. failureThreshold 30 x periodSeconds 2 allows up to 60s of
+          # startup with fast (2s) detection; liveness (below) only starts counting
+          # after the first startup success.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            # Writable /tmp under the read-only root fs — JVM/embedded-Tomcat (and other
+            # runtimes) create temp files at startup; without this the pod crash-loops on
+            # "Unable to create tempDir ... Read-only file system". emptyDir is pod-scoped
+            # scratch, so readOnlyRootFilesystem hardening stays fully intact.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

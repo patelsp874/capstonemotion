@@ -1,0 +1,92 @@
+# staging overlay — auto-synced by the env ApplicationSet (§2.3). Image seam:
+# FIRST DEPLOY = green out of the box, then promotion-gated. This overlay ships a
+# v0.0.0 PLACEHOLDER SENTINEL (an image no build has produced yet). On the FIRST
+# successful push-to-main build, CI's bump-dev job runs seed-initial-envs.sh, which
+# — ONLY while this still reads the sentinel — rewrites it to the just-built dev
+# image so staging comes up green alongside dev + prod with no release required.
+# Thereafter it holds a real tag and is NEVER touched by a push again: staging
+# advances ONLY via the promote-to-prod gate (promote.sh writes an env's live tag
+# here). See .devops/ci/seed-initial-envs.sh + .devops/ci/RUNBOOK.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: motion-staging
+resources:
+  - ../../base
+  # PodDisruptionBudget(s) — one per component. Shipped ONLY in staging/prod (replicas>1);
+  # maxUnavailable:1 keeps a node drain/upgrade from evicting every replica of an app at once
+  # (workload-level HA). dev/preview (1 replica) omit this file. See pdb.yaml.
+  - pdb.yaml
+  # Per-tenant ESO store + SA (vault-tenant / eso-tenant, scoped to this team's
+  # Vault path) — the tenant half of the ADR-030 B1 secrets contract.
+  - secretstore.yaml
+  # attributeextractor-secret ExternalSecret (demonstrates the secret path; APP_SECRET in
+  # base is optional + deletionPolicy Delete so a fresh repo with no Vault value still
+  # deploys — M4 zero-config).
+  - app-secret.externalsecret.yaml
+  # Auto-DB DATABASE_URL ExternalSecret (ADR-033 / #146). Present for BOTH auto-DB
+  # engines (database: mysql OR postgres) — assembles the engine DSN (mysql:// or
+  # postgresql://, chosen by values.database) from the Crossplane-provisioned parts in
+  # Vault (tenants/motion/<env>/database) into the Secret `attributeextractor-db`,
+  # which the base Deployment envs into DATABASE_URL. This gate MUST match
+  # database.externalsecret.yaml's own body guard AND the base Deployment's DATABASE_URL
+  # source selection (deployments.yaml: `<app>-db` for mysql|postgres) — a mysql-only gate
+  # here (the pre-fix bug) left postgres tenants with the Deployment pointing at an
+  # <app>-db Secret this file never created, so DATABASE_URL was silently unset and the
+  # app never connected to its provisioned DB. A bring-your-own / none stack omits this
+  # file entirely (the DATABASE_URL, if any, rides app-secret instead).
+  - database.externalsecret.yaml
+  # harbor-pull image-pull cred (SA imagePullSecrets:[harbor-pull], #C3) is NOT shipped by
+  # this overlay. It is owned SOLELY by the platform operator's tenant directory
+  # (platform-infra/tenants/<team>/harbor-pull-<env>-sealed.yaml, synced by the tenant-<team>
+  # Application and minted by `make harbor-robot`). The base ServiceAccount keeps
+  # imagePullSecrets:[harbor-pull] so the pod still pulls from the private Harbor project;
+  # the secret is provided out-of-band by that single owner. Shipping a placeholder
+  # SealedSecret here too made harbor-pull a dual-owner resource, triggering ArgoCD's
+  # SharedResourceWarning and blocking sync (twin of the harbor-push fix, #117). RESERVED
+  # for a post-v1 ESO flip: Vault path `secret/data/tenants/<team>/<env>/harbor-pull` (key
+  # .dockerconfigjson); ADR-030 follow-on, coordinated with eso-vault.
+  # capstone:secrets — The Process "Secrets" tab (M3 ESO rework, ADR-030 §5) adds user
+  # secret keys by APPENDING a `data[]` entry to app-secret.externalsecret.yaml above
+  # (one ExternalSecret / one k8s Secret `attributeextractor-secret` per env; all keys
+  # share the Vault object `tenants/motion/<env>/app`) — it does NOT add files
+  # here. Manifests must stay INSIDE this overlay dir: a kustomize resource that escapes
+  # the chart/ root (e.g. ../../../secrets/...) fails ArgoCD's default load restrictor.
+labels:
+  - pairs:
+      platform.capstone/env: staging
+      platform.capstone/semester: 2026-fall
+    includeSelectors: false
+# ONE images[] entry PER COMPONENT (nunjucks loop); all share the pushed semver tag.
+images:
+  - name: attributeextractor-app
+    newName: harbor.capstone.uamishub.com/motion/attributeextractor-app
+    # FIRST-DEPLOY PLACEHOLDER SENTINEL. Do NOT hand-set a semver here: a bare
+    # semver like 0.1.0 references an image CI has NOT built on a brand-new tenant
+    # (nobody has tagged v0.1.0 yet) -> ImagePullBackOff out of the box (the bug this
+    # replaces). Leaving it at the v0.0.0 sentinel lets seed-initial-envs.sh point it
+    # at the first REAL built image on the first CI run. A later promote (dev/staging
+    # -> here) or release overwrites it with the tag being shipped.
+    newTag: v0.0.0
+# Per-component replica count via a JSON6902 `op: replace` (NOT the builtin `replicas:`
+# transformer, which ERRORS on the PROD overlay's argoproj.io/Rollout — #337; the patch form is
+# kept uniform across overlays). staging is ALWAYS a plain Deployment (progressive delivery is
+# prod-only, ADR-037), so the target is always kind: Deployment. Naming the kind also excludes
+# the same-named Service. Base pins replicas:1, so `replace` always has a path to hit.
+patches:
+  - target:
+      kind: Deployment
+      name: attributeextractor-app
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  - target:
+      kind: Ingress
+      name: attributeextractor
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: attributeextractor.staging.capstone.uamishub.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: attributeextractor.staging.capstone.uamishub.com

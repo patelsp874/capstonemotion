@@ -1,0 +1,94 @@
+# preview overlay — ephemeral PR preview (§2.4). Smallest footprint (1 replica,
+# half-quota namespace). The preview ApplicationSet sets the image tag to
+# pull-<sha> at sync time. The Git-branch stand-in (D-009) provides the Phase-1
+# trigger, instantiated against namespace sample-pr-1.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Phase-1 preview stand-in namespace (D-009). The base Deployment's APP_SECRET is
+# optional and the app-secret ExternalSecret uses deletionPolicy Delete, so a preview
+# with no Vault value still starts (the old SEC-004 "pods won't start" no longer
+# applies). ESO ALSO simplifies the Phase-2 dynamic-namespace wrinkle: each per-PR
+# namespace gets its own SecretStore + ExternalSecret that resolve from Vault by path
+# — no strict-scope seal cryptographically bound to one namespace. For the live PR
+# generator the ApplicationSet templates sample-pr-<number> and the per-PR namespace's
+# eso-tenant SA must be bound to the tenant Vault role — see .devops/README.md.
+namespace: motion-pr-1
+
+resources:
+  - ../../base
+  # Per-tenant ESO store + SA (vault-tenant / eso-tenant, scoped to this team's
+  # Vault path) — the tenant half of the ADR-030 B1 secrets contract.
+  - secretstore.yaml
+  # attributeextractor-secret ExternalSecret (demonstrates the secret path; APP_SECRET in
+  # base is optional + deletionPolicy Delete so a fresh repo with no Vault value still
+  # deploys — M4 zero-config).
+  - app-secret.externalsecret.yaml
+  # Auto-DB DATABASE_URL ExternalSecret (ADR-033 / #146). Present for BOTH auto-DB
+  # engines (database: mysql OR postgres) — assembles the engine DSN (mysql:// or
+  # postgresql://, chosen by values.database) from the Crossplane-provisioned parts in
+  # Vault (tenants/motion/<env>/database) into the Secret `attributeextractor-db`,
+  # which the base Deployment envs into DATABASE_URL. This gate MUST match
+  # database.externalsecret.yaml's own body guard AND the base Deployment's DATABASE_URL
+  # source selection (deployments.yaml: `<app>-db` for mysql|postgres) — a mysql-only gate
+  # here (the pre-fix bug) left postgres tenants with the Deployment pointing at an
+  # <app>-db Secret this file never created, so DATABASE_URL was silently unset and the
+  # app never connected to its provisioned DB. A bring-your-own / none stack omits this
+  # file entirely (the DATABASE_URL, if any, rides app-secret instead).
+  - database.externalsecret.yaml
+  # harbor-pull image-pull cred (SA imagePullSecrets:[harbor-pull], #C3) is NOT shipped by
+  # this overlay. It is owned SOLELY by the platform operator's tenant directory
+  # (platform-infra/tenants/<team>/harbor-pull-<env>-sealed.yaml, synced by the tenant-<team>
+  # Application and minted by `make harbor-robot`). The base ServiceAccount keeps
+  # imagePullSecrets:[harbor-pull] so the pod still pulls from the private Harbor project;
+  # the secret is provided out-of-band by that single owner. Shipping a placeholder
+  # SealedSecret here too made harbor-pull a dual-owner resource, triggering ArgoCD's
+  # SharedResourceWarning and blocking sync (twin of the harbor-push fix, #117). RESERVED
+  # for a post-v1 ESO flip: Vault path `secret/data/tenants/<team>/<env>/harbor-pull` (key
+  # .dockerconfigjson); ADR-030 follow-on, coordinated with eso-vault.
+  # capstone:secrets — The Process "Secrets" tab (M3 ESO rework, ADR-030 §5) adds user
+  # secret keys by APPENDING a `data[]` entry to app-secret.externalsecret.yaml above
+  # (one ExternalSecret / one k8s Secret `attributeextractor-secret` per env; all keys
+  # share the Vault object `tenants/motion/<env>/app`) — it does NOT add files
+  # here. Manifests must stay INSIDE this overlay dir: a kustomize resource that escapes
+  # the chart/ root (e.g. ../../../secrets/...) fails ArgoCD's default load restrictor.
+
+labels:
+  - pairs:
+      platform.capstone/env: preview
+      platform.capstone/semester: 2026-fall
+    includeSelectors: false
+
+# Image seam: preview tracks the PR head build (promotion.yaml: preview=pull-<sha>).
+# ONE images[] entry PER COMPONENT (nunjucks loop); the preview ApplicationSet sets
+# each component's tag to pull-<sha> at sync time.
+images:
+  - name: attributeextractor-app
+    newName: harbor.capstone.uamishub.com/motion/attributeextractor-app
+    newTag: preview
+
+# Per-component replica count via a JSON6902 `op: replace` (NOT the builtin `replicas:`
+# transformer, which ERRORS on the PROD overlay's argoproj.io/Rollout — #337; the patch form is
+# kept uniform across overlays). preview is ALWAYS a plain Deployment (progressive delivery is
+# prod-only, ADR-037), so the target is always kind: Deployment. Naming the kind also excludes
+# the same-named Service. Base pins replicas:1, so `replace` always has a path to hit.
+patches:
+  - target:
+      kind: Deployment
+      name: attributeextractor-app
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target:
+      kind: Ingress
+      name: attributeextractor
+    # Preview host carries the PR number; the ApplicationSet substitutes <n>.
+    # Stand-in host for the sample-pr-1 D-009 proof / standalone render validation.
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: attributeextractor.pr-1.capstone.uamishub.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: attributeextractor.pr-1.capstone.uamishub.com

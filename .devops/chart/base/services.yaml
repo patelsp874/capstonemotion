@@ -1,0 +1,22 @@
+# ClusterIP Services — ONE per component (nunjucks loop, expanded at create time).
+# Traefik routes Ingress traffic to these; each Service selects ONLY its own
+# component's pods via app.kubernetes.io/component. Every Service exposes port 80 ->
+# the component's container `http` port, so the Ingress backend wiring is uniform.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: attributeextractor-app
+  labels:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: app
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

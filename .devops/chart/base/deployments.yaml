@@ -1,0 +1,178 @@
+# Workloads — ONE per component in .devops/components.yaml (this file is a nunjucks loop
+# the Scaffolder expanded at create time; each component yields one manifest doc separated
+# by `---`). This base ALWAYS renders a plain `Deployment` (rolling update) for every
+# component — it is exactly what dev / staging / preview deploy.
+#
+# PROGRESSIVE DELIVERY IS NOW AN ENV-BASED PLATFORM DEFAULT (no wizard toggle). The PROD
+# overlay (overlays/prod) is the ONLY place a workload becomes a canary: for a
+# single-component web project (values.single) it `$patch: delete`s this Deployment and adds
+# overlays/prod/rollout.yaml — an Argo Rollouts `Rollout` with an auto-completing canary
+# (25% -> pause 30s -> 50% -> pause 30s -> 100%). Same container spec / selector / pod
+# template shape, same one Service (services.yaml selects on name+component, so traffic routes
+# to the Rollout's pods). dev / staging / preview keep this plain Deployment. Multi-component
+# (frontend-backend / mobile) projects stay plain Deployments in EVERY env, prod included: the
+# Basic Canary approximates weight via ONE Service's stable/canary ReplicaSet ratio, which is a
+# single-component pattern. See docs/operator/progressive-delivery.md.
+#
+# Image: each container's `image:` is the GitOps image-tag SEAM (§4.1). The base pins
+# a per-component placeholder `<appName>-<component>:latest`; each overlay sets the
+# registry/tag via a kustomize `images:` override (one entry per component) driven by
+# promotion.yaml + the CI bump (dev=main git-describe, staging/prod=semver, preview=pull-<sha>).
+# In prod, where overlays/prod swaps this Deployment for a Rollout, that same overlay-driven tag
+# bump is what TRIGGERS the canary: Argo Rollouts watches the pod template for a change and steps
+# through `strategy.canary` instead of replacing all Pods at once.
+#
+# Secret: APP_SECRET is sourced from the in-namespace Secret `<appName>-secret`, which
+# the External Secrets Operator materializes from Vault (ADR-030 B1). ALL components
+# share the one per-env ExternalSecret/Secret (one Vault object tenants/<team>/<env>/app),
+# matching the M3 Secrets-tab contract — the same `optional:true` zero-config behaviour
+# as the single-component chart.
+#
+# Selectors: each workload selects ONLY its own pods via app.kubernetes.io/component,
+# so the N Deployments/Services never cross-bind.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attributeextractor-app
+  labels:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: app
+  annotations:
+    # Reloader (FIX-9/D-065): a rolling restart on secret CHANGE closes the
+    # env-injection race above — optional:true secretKeyRefs resolve at container
+    # START ONLY, so a pod that started before ESO materialized the Secret runs
+    # permanently env-less (kubelet never re-resolves a running container's env).
+    # Named-secret form (not reloader.stakater.com/auto, which reacts to ANY
+    # Secret change in the namespace) scopes this to exactly the Secret(s) this
+    # component's env actually reads, matching the mapping below.
+    secret.reloader.stakater.com/reload: "attributeextractor-secret,attributeextractor-db"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: attributeextractor
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: attributeextractor
+        app.kubernetes.io/component: app
+    spec:
+      serviceAccountName: attributeextractor
+      automountServiceAccountToken: false
+      # Soft (preferred) pod anti-affinity — SPREAD this component's replicas across nodes so
+      # a single node failure/drain can't take the whole app down, WITHOUT hard-blocking
+      # scheduling on a small/single-node situation. `preferred` (not `required`) means a
+      # 1-replica dev/preview pod (or a cluster with fewer schedulable nodes than replicas)
+      # still schedules fine — the scheduler just prefers a node not already running a same-
+      # component pod. Self-selects on THIS workload's own name+component labels (the only
+      # labels on the pods, §3.1). It lives in the pod template, so it governs this Deployment
+      # AND the prod overlay's Rollout (overlays/prod/rollout.yaml copies this same template).
+      # `preferred` (not `required`) keeps it a no-op for the 1-replica dev/preview envs and
+      # only bites where replicas>1 (staging=2, prod=3). topologyKey is the node hostname — the
+      # failure domain for tenant workloads on this platform.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: attributeextractor
+                    app.kubernetes.io/component: app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          # SEAM: overlays override registry + tag via kustomize images: (entry name
+          # = `<appName>-<component>`, matching .devops/components.yaml `image`).
+          image: attributeextractor-app:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Container port — single source is this component's `port` in components.yaml.
+            - name: PORT
+              value: "8080"
+            # Proof-of-secret-path; optional + deletionPolicy Delete on the ExternalSecret
+            # means a fresh repo with nothing in Vault still starts (M4 zero-config).
+            - name: APP_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: attributeextractor-secret
+                  key: APP_SECRET
+                  optional: true
+            # DATABASE_URL — this component's DB connection string. The SOURCE Secret is
+            # chosen ONCE here (base) by the tenant's DB mode (ADR-033):
+            #   - database: mysql | postgres (auto-DB)  -> `<appName>-db`, the assembled DSN
+            #     that the per-env database.externalsecret.yaml builds from the Crossplane-
+            #     provisioned parts in Vault (tenants/<team>/<env>/database). The scheme
+            #     (mysql:// vs postgresql://) is set there by the same `values.database`;
+            #   - bring-your-own (none/other)  -> `<appName>-secret` key DATABASE_URL, typed
+            #     by the team via The Process "Secrets" tab (Vault tenants/<team>/<env>/app).
+            # Either way optional:true so a fresh repo with nothing in Vault still starts (the
+            # backend degrades to a clear "DATABASE_URL not set" error on the data routes,
+            # /healthz stays green — M4 zero-config). NEVER commit creds to git. This env is
+            # rendered ONLY for components that declare needsDb: true.
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: attributeextractor-db       # auto-DB: DSN assembled by database.externalsecret.yaml (ADR-033)
+                  key: DATABASE_URL
+                  optional: true
+          # Probes hit the pod DIRECTLY (not via the Ingress), so every component
+          # serves /healthz at the container root regardless of its ingress `path`.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          # startupProbe GATES the liveness probe until the app has actually come up.
+          # Slow cold starts (a JVM backend under the 500m CPU limit takes 18-26s to
+          # serve /healthz) otherwise eat one liveness SIGTERM (exit 143) restart on
+          # every new pod. failureThreshold 30 x periodSeconds 2 allows up to 60s of
+          # startup with fast (2s) detection; liveness (below) only starts counting
+          # after the first startup success.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            # Writable /tmp under the read-only root fs — JVM/embedded-Tomcat (and other
+            # runtimes) create temp files at startup; without this the pod crash-loops on
+            # "Unable to create tempDir ... Read-only file system". emptyDir is pod-scoped
+            # scratch, so readOnlyRootFilesystem hardening stays fully intact.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

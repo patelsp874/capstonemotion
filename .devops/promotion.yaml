@@ -1,0 +1,69 @@
+apiVersion: platform.capstone/v1
+# promotion.yaml — THE canonical single source of truth for the trigger→env→tag
+# mapping (architecture §4.1, D-011/ADR-008). This file lives in the app repo and
+# is read by BOTH consumers:
+#   - the local CI seam (.devops/ci/build-and-push.sh + bump-image.sh), and
+#   - the platform ApplicationSets, via an ArgoCD git-files generator pointed here.
+# There is NO duplicate in the platform-infra tenant template — both sides read
+# THIS file, so the schema below is the shared contract.
+#
+# To change "tag→staging" into "merge-to-release-branch→staging", edit one entry
+# here; nothing else changes. Reviewers/operators: look HERE first.
+
+# Image registry — the team's OWN Harbor project on the real cluster (Talos).
+# Form: harbor.<PLATFORM_DOMAIN>/<team-project>; the CI build pushes
+# <registry>/<app>:<tag> = harbor.capstone.uamishub.com/sample/sample:<tag>.
+# (Phase-1 used the k3d built-in registry k3d-registry.localhost:5000 — that host
+# does NOT exist on the real cluster, so a build against it never deploys. The
+# resolver logic is unchanged + unit-tested; only this value moves to Harbor.)
+registry: harbor.capstone.uamishub.com/motion
+app: attributeextractor
+# Per-environment promotion rules. For each env:
+#   trigger        — the git event that promotes to this env (branch:main | tag:v* |
+#                      pull_request | manual:promote-to-prod). manual:promote-to-prod
+#                      means NO git event writes this overlay — see the prod entry below
+#                      and .github/workflows/promote-to-prod.yaml (promotion-model
+#                      redesign; artifacts/design/promotion-model.md in platform-infra).
+#   tagConvention  — the image-tag scheme resolve-image.sh computes:
+#                      git-describe -> registry/app:<git describe --tags> e.g.
+#                                      v1.0.0-5-gabc123 (5 commits past tag v1.0.0).
+#                                      Readable + monotonic (Deploy Model A: dev gets a
+#                                      legible tag, NOT a bare SHA). Needs a base tag —
+#                                      the scaffolder seeds v0.0.0 on repo creation; CI
+#                                      checkout MUST fetch tags (fetch-depth: 0) or
+#                                      describe degrades to a bare sha via --always.
+#                      semver       -> registry/app:<X.Y.Z>   (from a vX.Y.Z git tag)
+#                      pull-<sha>   -> registry/app:pull-<short-git-sha>
+#   overlay        — repo-relative path to the kustomize overlay the bump rewrites
+#   gate           — auto | manual ; manual = no ArgoCD automated sync (the prod gate)
+environments:
+  dev:
+    trigger: "branch:main"
+    tagConvention: "git-describe"
+    overlay: ".devops/chart/overlays/dev"
+    gate: auto
+  staging:
+    trigger: "tag:v*"
+    tagConvention: "semver"
+    overlay: ".devops/chart/overlays/staging"
+    gate: auto
+  prod:
+    # NOT tag:v* (the old flaw, see the header block above). No git event
+    # auto-promotes prod — the ONLY writer of this overlay is a human running
+    # .github/workflows/promote-to-prod.yaml, which reads staging's LIVE tag and
+    # writes that same tag here. gate:auto because the human gate already
+    # happened at "click Run workflow"; ArgoCD just executes the already-approved
+    # commit, so prod stays Synced/green normally and goes OutOfSync only for the
+    # brief window between that commit and ArgoCD's next reconcile.
+    # NOTE: resolve-image.sh (CI) still resolves ENV=prod on a fresh vX.Y.Z tag
+    # push, but only to read this block's (shared) registry/app/tagConvention for
+    # the image staging pins — it never writes this overlay. See the design doc.
+    trigger: "manual:promote-to-prod"
+    tagConvention: "semver"
+    overlay: ".devops/chart/overlays/prod"
+    gate: auto
+  preview:
+    trigger: "pull_request"
+    tagConvention: "pull-<sha>"
+    overlay: ".devops/chart/overlays/preview"
+    gate: auto

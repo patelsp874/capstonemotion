@@ -1,0 +1,41 @@
+# components.yaml — declares the deployable components in THIS app repo (the
+# multi-component contract, platform.capstone/v1). This is the file that turns one
+# repo into N deployable apps (backend + frontend, or one single app) WITHOUT splitting
+# into separate repos.
+#
+# Unlike the legacy hand-written skeletons, the UNIFIED "New Project" wizard ALWAYS emits
+# this file — even for a single-component app (a 1-element list, name: app, path: /). The
+# compose engine (capstone:compose-project) renders it from the chosen fragment(s)'
+# fragment.yaml metadata, so it cannot drift from the wizard choices. See ADR-034.
+#
+# SINGLE source of truth for two consumers:
+#   - the CI build matrix — .devops/ci/resolve-components.sh reads this and emits one
+#     build per component (one image each), consumed by .github/workflows/build-and-push.yaml;
+#   - the kustomize chart — chart/base/{deployments,services,ingress}.yaml render ONE
+#     Deployment + ONE Service per component + ONE Ingress routing each `path`.
+#
+# FIELDS per component: name/kind/context/dockerfile/image/port/path/needsDb/buildType.
+#   needsDb   — the component reads DATABASE_URL (the chart envs it, optional; auto-DB
+#               provisions it when the tenant `database: mysql`).
+#   migrate   — DEPLOY-TIME SCHEMA MIGRATION command (D-123, board #48). Empty string = this
+#               component needs none (it self-migrates at boot, or ships no DB code). Non-empty
+#               = the chart renders a migration initContainer that runs THIS shell command in
+#               THIS component's own image, before the app container starts, on every deploy.
+#               Set from the fragment's `migrate:` declaration; edit it here to change what
+#               your deploy-time migration runs (e.g. add `&& npm run db:seed`).
+#   buildType — container | static | mobile-artifact. A `mobile-artifact` component is a
+#               build product (.ipa/.apk), NOT a k8s workload: the chart loops SKIP it
+#               (no Deployment/Service/Ingress); it is built by its own mobile workflow.
+apiVersion: platform.capstone/v1
+components:
+  # backend component (buildType: container)
+  - name: app              # DNS-1123 label: selector (app.kubernetes.io/component) + workload-name suffix
+    kind: backend             # frontend | backend (descriptive; ingress routing is `path`)
+    context: app          # build-context dir (repo-relative)
+    dockerfile: Dockerfile      # Dockerfile path, relative to `context`
+    image: attributeextractor-app   # image REPO in the team Harbor project; full ref = <registry>/<image>:<tag>
+    port: 8080             # container port (PORT env + Service targetPort + Ingress backend port)
+    path: /              # Ingress path routed to this component (longest-prefix wins)
+    needsDb: true          # reads DATABASE_URL (chart envs it; auto-DB provisions when database: mysql)
+    migrate: ""   # deploy-time migration command run by the chart's initContainer ("" = none)
+    buildType: container      # container | static | mobile-artifact (mobile = no k8s workload)

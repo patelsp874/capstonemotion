@@ -1,0 +1,33 @@
+# PodDisruptionBudget — ONE per deployable component (nunjucks loop, mirroring the per-component
+# workload — the base Deployment in this staging overlay). This file is present ONLY in the
+# overlays whose replica count is > 1 (staging=2, prod=3) — an HA feature tied to replicas>1,
+# INDEPENDENT of the Deployment-vs-Rollout choice (staging is always a Deployment; prod's
+# single-component workload is a Rollout — progressive delivery is prod-only, ADR-037).
+# dev/preview run 1 replica, where a PDB is pointless (you cannot keep a replica up while
+# disrupting the only one) so it is intentionally absent there — the "gate the PDB to
+# replicas>1" rule.
+#
+# maxUnavailable:1 (NOT minAvailable) so a node drain / rolling node upgrade evicts at most
+# ONE replica of a component at a time — the eviction API keeps the rest serving. Without it a
+# `kubectl drain` or cluster upgrade could evict EVERY replica of an app at once, defeating the
+# extra replicas. maxUnavailable also never wedges scheduling/drains the way a minAvailable ==
+# replicas PDB would. Kind-agnostic: the selector matches pod LABELS (name+component, the only
+# labels on the pods, §3.1), so ONE PDB governs both the Deployment (staging) and the Rollout
+# (prod, progressive-delivery) pod templates identically.
+#
+# Lives inside the overlay dir (not base referenced up) so kustomize's default root-only load
+# restrictor — the one ArgoCD uses — is satisfied.
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: attributeextractor-app-pdb
+  labels:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: app
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: attributeextractor
+      app.kubernetes.io/component: app
