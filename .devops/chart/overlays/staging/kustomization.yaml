@@ -66,7 +66,7 @@ images:
     # replaces). Leaving it at the v0.0.0 sentinel lets seed-initial-envs.sh point it
     # at the first REAL built image on the first CI run. A later promote (dev/staging
     # -> here) or release overwrites it with the tag being shipped.
-    newTag: v0.0.0
+    newTag: "af69eb1"
 # Per-component replica count via a JSON6902 `op: replace` (NOT the builtin `replicas:`
 # transformer, which ERRORS on the PROD overlay's argoproj.io/Rollout — #337; the patch form is
 # kept uniform across overlays). staging is ALWAYS a plain Deployment (progressive delivery is
