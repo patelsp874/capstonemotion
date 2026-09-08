@@ -1,0 +1,75 @@
+# =========================================
+# HOW TO SET UP - JUST FOLLOW IN ORDER
+# =========================================
+#
+#
+# STEP 1 - Go to the main project folder
+#
+#       cd "Motion files"
+#
+#   (this is the folder that has .venv inside it)
+#
+#
+# STEP 2 - Turn the venv on
+#
+#       .venv\Scripts\Activate.ps1
+#
+#   You should now see (.venv) in green at the
+#   start of your terminal line.
+#
+#   THIS IS THE ONLY THING THAT MATTERS.
+#   If you see (.venv), you are good.
+#   You do NOT need to cd into the .venv folder.
+#
+#
+# STEP 3 - Install the packages
+#
+#   Option A - all at once (easier):
+#
+#       pip install -r attributeextractor\app\venv.requirement.txt
+#
+#   Option B - one at a time:
+#
+#       pip install pandas
+#       pip install openpyxl
+#       pip install spacy
+#       pip install scikit-learn
+#       pip install regex
+#
+#
+# STEP 4 - Get the spacy model
+#
+#       python -m spacy download en_core_web_sm
+#
+#
+# STEP 5 - Go into the code folder to work
+#
+#       cd attributeextractor\app
+#
+#   Now you can run things:
+#
+#       pytest tests/ -v
+#
+#
+# =========================================
+# EVERY DAY AFTER THIS
+# =========================================
+#
+#   You only install ONCE.
+#   After that you just need (.venv) showing.
+#
+#   VS Code turns it on for you automatically
+#   when you open the "Motion files" folder.
+#
+#   If you don't see (.venv), do Step 1 and 2 again.
+#
+#
+# =========================================
+# THE PACKAGE LIST
+# =========================================
+
+pandas
+openpyxl
+spacy
+scikit-learn
+regex
