@@ -99,7 +99,7 @@ jobs:
         github.event.head_commit.author.email == 'ci@capstone.uamishub.com')
     runs-on: ${{ vars.RUNNER_SCALE_SET || 'ua-mis-kaniko' }}
     container:
-      image: harbor.capstone.uamishub.com/dockerhub-proxy/library/node:24-trixie-slim
+      image: harbor.capstone.uamishub.com/base-images/library/node:24-trixie-slim
     # actions:read + pull-requests:write are for the BEST-EFFORT queue-status step below
     # (read this run's queue timing; post the sticky "you were in a queue" PR comment). It
     # fails open, so if these aren't granted it just degrades to a generic note.
@@ -216,7 +216,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     container:
-      image: harbor.capstone.uamishub.com/dockerhub-proxy/library/node:24-trixie-slim
+      image: harbor.capstone.uamishub.com/base-images/library/node:24-trixie-slim
     steps:
       - name: Checkout (source to check for ${{ matrix.name }})
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -510,7 +510,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     container:
-      image: harbor.capstone.uamishub.com/dockerhub-proxy/library/node:24-trixie-slim
+      image: harbor.capstone.uamishub.com/base-images/library/node:24-trixie-slim
     env:
       # Where the Harbor push cred lands inside the Kaniko step pod (Kaniko's default
       # DOCKER_CONFIG dir). The platform runner's container-hook injects secret
@@ -536,7 +536,7 @@ jobs:
       # ephemeral, fully-fenced <team>-pr-<n> preview namespace.
       - name: Build (and push) ${{ matrix.name }} with Kaniko
         # Digest-pinned (SEC, D-030). digest = gcr.io/kaniko-project/executor:v1.23.2-debug.
-        uses: docker://gcr.io/kaniko-project/executor@sha256:c3109d5926a997b100c4343944e06c6b30a6804b2f9abe0994d3de6ef92b028e # v1.23.2-debug
+        uses: docker://harbor.capstone.uamishub.com/base-images/kaniko-project/executor@sha256:c3109d5926a997b100c4343944e06c6b30a6804b2f9abe0994d3de6ef92b028e # v1.23.2-debug
         with:
           entrypoint: /busybox/sh
           args: >-
@@ -621,7 +621,7 @@ jobs:
     # Parity with tenant-build.yaml's bump-dev job, which uses the same full image
     # for the same reason.
     container:
-      image: harbor.capstone.uamishub.com/dockerhub-proxy/library/node:24-trixie
+      image: harbor.capstone.uamishub.com/base-images/library/node:24-trixie
     permissions:
       contents: write
     steps:
@@ -711,7 +711,7 @@ jobs:
     # FULL node image (NOT -slim), same reason as bump-dev: bump-image.sh git-commits the
     # overlay and this job `git push`es it — -slim ships no git (git: not found, exit 127).
     container:
-      image: harbor.capstone.uamishub.com/dockerhub-proxy/library/node:24-trixie
+      image: harbor.capstone.uamishub.com/base-images/library/node:24-trixie
     permissions:
       contents: write
     steps:
