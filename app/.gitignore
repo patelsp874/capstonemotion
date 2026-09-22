@@ -36,3 +36,8 @@ instance/
 .DS_Store
 .idea/
 .vscode/
+
+# Fine-tuned span-model weights (app/extractor/derived/ner). ~265 MB of
+# safetensors: over GitHub's 100 MB hard limit, so they are distributed out of band
+# and mounted at deploy time, never committed.
+app/extractor/derived/ner/

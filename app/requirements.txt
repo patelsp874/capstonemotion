@@ -6,3 +6,19 @@ SQLAlchemy==2.0.36
 # Pure-Python MySQL driver — no system libs / compiler, so the image stays slim and
 # apt-free. The MySQL DSN is mysql+pymysql://user:pass@host:3306/db (see app/db.py).
 PyMySQL==1.1.1
+
+# --- query attribute extraction (app/extractor) ---------------------------------
+# The catalog rules layer. spaCy needs its English model as an explicit dependency;
+# it is a wheel, not a pip package name, so it is pinned by URL.
+pandas==3.0.5
+openpyxl==3.1.5
+spacy==3.8.16
+RapidFuzz==3.14.6
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# The fine-tuned span model. These two are only needed when trained weights are
+# mounted at app/extractor/derived/ner -- without them the service still answers on
+# the catalog rules alone (see extractor/extract_ner.py). They add roughly 1 GB to
+# the image, so drop both lines if this deployment is rules-only.
+torch==2.14.0
+transformers==5.17.0
