@@ -1,0 +1,243 @@
+{
+  "data_path": "../GloveData/General Purpose Gloves 8-28-26.xlsx",
+  "sheets": [
+    {
+      "name": "Sheet1",
+      "header_row": 1
+    }
+  ],
+  "id_column": "PIM ID",
+  "text_columns": [
+    "(aa)_Web Product Description",
+    "Additional Details",
+    "Features"
+  ],
+  "ignored_columns": [
+    "Motion Item Number",
+    "Manufacturer Part Number",
+    "UPC_NO",
+    "Spec Sheet",
+    "Technical Data Sheet",
+    "Comfort Features",
+    "Minimum Order Quantity",
+    "Package Quantity",
+    "Sold As",
+    "Includes",
+    "Vending Pack",
+    "Weight"
+  ],
+  "null_values": [
+    "",
+    "N/A",
+    "-",
+    "--",
+    "None",
+    "NULL",
+    "TBD",
+    ".",
+    "N/A mil mil mil",
+    "X"
+  ],
+  "test_split_pct": 20,
+  "min_count": 3,
+  "separator_min_cells": 12,
+  "separator_proof_share": 0.75,
+  "separator_apply_share": 0.3,
+  "separator_max_words": 3,
+  "max_form_tokens": 6,
+  "phrase_min_share": 0.4,
+  "fuzzy_min_length": 4,
+  "fuzzy_max_edits": 2,
+  "fuzzy_max_attempts": 24,
+  "accept_threshold": 0.7,
+  "review_threshold": 0.35,
+  "top_k": 3,
+  "dictionary_path": "attribute_dictionary.json",
+  "gold": {
+    "path": "../GloveData/annotation_workbook_2024_completed.xlsx",
+    "sheet": "Span Annotations",
+    "columns": {
+      "query_id": "query_id",
+      "query": "query",
+      "label": "correct_attribute",
+      "text": "matched_text",
+      "start": "start_char",
+      "end": "end_char",
+      "include": "include_for_training",
+      "token_type": "token_type",
+      "split": "split"
+    },
+    "include_value": "YES",
+    "none_label": "NONE",
+    "unknown_token_type": "UNKNOWN",
+    "train_split": "train",
+    "dev_split": "development_silver",
+    "min_label_count": 10,
+    "base_model": "distilbert-base-uncased",
+    "epochs": 8,
+    "batch_size": 16,
+    "learning_rate": 5e-05,
+    "seed": 20240914,
+    "max_query_tokens": 64
+  },
+  "search_log": {
+    "path": "../GloveData/glove_atc_2025-1.json",
+    "query_field": "query_string_text",
+    "result_url_field": "result_url",
+    "sku_pattern": "/sku/(\\w+)",
+    "sku_column": "Motion Item Number",
+    "filter_prefix": "query_attributes.",
+    "filter_suffix": "_filters"
+  },
+  "synonyms": {
+    "holdout_pct": 30,
+    "min_count": 10,
+    "min_pmi": 2.0
+  },
+  "brand": {
+    "enabled": true,
+    "attribute": "Brand",
+    "path": "derived/brands.json",
+    "value_column": "normalized_value",
+    "log_facet": "MANUFACTURER_NAME",
+    "log_value_prefix": "attributes.",
+    "token_type": "BRAND",
+    "surface_fallback": true,
+    "catalog_columns": [
+      "Branding"
+    ]
+  },
+  "dictionary": {
+    "merge_threshold": 0.6,
+    "min_shared_rows": 20,
+    "min_distinct_values": 5,
+    "min_filled_rows": 50,
+    "report_path": "dictionary_report.json"
+  },
+  "scoring": {
+    "cue_word_boost": 1.6,
+    "sole_unit_owner_boost": 2.0,
+    "shared_unit_owner_boost": 1.4,
+    "in_range_boost": 1.3,
+    "out_of_range_penalty": 0.3,
+    "confidence_floor": 0.5,
+    "confidence_span": 0.45,
+    "confidence_ceiling": 0.95,
+    "evidence_saturates_at": 100,
+    "fuzzy_penalty_per_edit": 0.25,
+    "fuzzy_penalty_floor": 0.45,
+    "repaired_unit_penalty": 0.75,
+    "edit_budget_bands": [
+      [
+        6,
+        1
+      ],
+      [
+        11,
+        2
+      ]
+    ],
+    "edit_budget_beyond": 3
+  },
+  "cue_words_per_attribute": 8,
+  "language": {
+    "negators": [
+      "anti",
+      "except",
+      "exclude",
+      "excluding",
+      "minus",
+      "n't",
+      "no",
+      "non",
+      "not",
+      "sans",
+      "without"
+    ],
+    "operator_words": [
+      "above",
+      "at",
+      "below",
+      "bigger",
+      "free",
+      "greater",
+      "higher",
+      "larger",
+      "least",
+      "less",
+      "lower",
+      "maximum",
+      "minimum",
+      "more",
+      "most",
+      "or",
+      "over",
+      "smaller",
+      "than",
+      "to",
+      "under",
+      "up"
+    ],
+    "comparators": [
+      [
+        "\\bat least\\b|\\bor (?:bigger|larger|greater|more)\\b|\\bminimum\\b",
+        "ge"
+      ],
+      [
+        "\\bat most\\b|\\bup to\\b|\\bor (?:smaller|less|lower)\\b|\\bmaximum\\b",
+        "le"
+      ],
+      [
+        "\\b(?:over|above|more than|greater than|higher than)\\b",
+        "gt"
+      ],
+      [
+        "\\b(?:under|below|less than|lower than)\\b",
+        "lt"
+      ]
+    ],
+    "boolean_values": [
+      "no",
+      "yes"
+    ],
+    "unit_spellings": {
+      "\"": "in",
+      "c": "c",
+      "cm": "cm",
+      "f": "f",
+      "ft": "ft",
+      "g": "g",
+      "ga": "ga",
+      "gauge": "ga",
+      "in": "in",
+      "inch": "in",
+      "inches": "in",
+      "kg": "kg",
+      "lb": "lb",
+      "lbs": "lb",
+      "m": "m",
+      "mil": "mil",
+      "mils": "mil",
+      "mm": "mm",
+      "ounce": "oz",
+      "ounces": "oz",
+      "oz": "oz",
+      "psi": "psi"
+    }
+  },
+  "families": [
+    {
+      "name": "gloves",
+      "path": "../GloveData/General Purpose Gloves 8-28-26.xlsx"
+    }
+  ],
+  "family": {
+    "min_document_frequency": 3,
+    "min_confidence": 0.6,
+    "min_margin": 0.02,
+    "active": "gloves",
+    "profile_path": "derived/families.json",
+    "min_evidence": 0.05,
+    "word_floor": 0.1
+  }
+}

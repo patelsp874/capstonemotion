@@ -4,15 +4,19 @@
 #   app/__init__.py — the application factory (create_app) + health routes
 #   app/db.py       — the SQLAlchemy 2.x engine built from DATABASE_URL (+ degrade logic)
 #   app/items.py    — the sample CRUD blueprint (/api/items)
+#   app/extract_api.py — query attribute extraction (/api/extract)
+#   app/extractor/  — the extractor itself (catalog rules + optional span model)
 #
 #   GET /healthz : 200 "ok" — liveness/readiness; the platform chart's probes hit THIS
 #                  path, so it is cheap and DB-independent (stays green with no DATABASE_URL).
 #   GET /health  : JSON alias of /healthz (convenience).
 #   GET /api/health : DB-aware — reports whether DATABASE_URL is configured/reachable.
 #   /api/items   : sample CRUD (see app/items.py); returns 503 until DATABASE_URL is set.
+#   /api/extract : POST {"query": "..."} -> attribute assertions with evidence.
 from flask import Flask, jsonify
 
 from .db import db_status, ensure_schema
+from .extract_api import bp as extract_bp
 from .items import bp as items_bp
 
 __version__ = "0.0.0"
@@ -28,7 +32,7 @@ def create_app() -> Flask:
         return jsonify(
             service="attributeextractor",
             status="running",
-            hints=["/healthz", "/api/health", "/api/items"],
+            hints=["/healthz", "/api/health", "/api/items", "/api/extract"],
         )
 
     @app.get("/healthz")
@@ -47,6 +51,7 @@ def create_app() -> Flask:
         return jsonify(status="ok", db=db_status())
 
     app.register_blueprint(items_bp)
+    app.register_blueprint(extract_bp)
 
     # Idempotent schema bootstrap so a fresh app works out of the box once DATABASE_URL is
     # set. No-op when unset. For real schema changes use migrations (see migrations/README).
