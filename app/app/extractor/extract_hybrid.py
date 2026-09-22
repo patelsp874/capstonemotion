@@ -7,7 +7,7 @@ back to the catalog path entirely.
 import json, sys
 
 from . import brand as brand_module
-from . import extract as rules
+from . import rules
 from . import extract_ner as model
 from .train import canon, load_config
 
