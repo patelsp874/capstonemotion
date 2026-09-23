@@ -16,9 +16,6 @@ spacy==3.8.16
 RapidFuzz==3.14.6
 en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 
-# The fine-tuned span model. These two are only needed when trained weights are
-# mounted at app/extractor/derived/ner -- without them the service still answers on
-# the catalog rules alone (see extractor/extract_ner.py). They add roughly 1 GB to
-# the image, so drop both lines if this deployment is rules-only.
-torch==2.14.0
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.0+cpu
 transformers==5.17.0
