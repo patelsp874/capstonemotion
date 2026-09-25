@@ -35,6 +35,13 @@ def create_app() -> Flask:
             hints=["/healthz", "/api/health", "/api/items", "/api/extract"],
         )
 
+
+    @app.get("/demo")
+    def demo():
+           # Client demo page: a search bar over /api/extract (see app/static/demo.html).
+           return app.send_static_file("demo.html")
+
+    
     @app.get("/healthz")
     def healthz():
         # Liveness/readiness probe — always 200 while the process is up, and INDEPENDENT
