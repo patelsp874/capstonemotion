@@ -14,11 +14,12 @@ Clusters use complete linkage: every pair inside a cluster must clear the thresh
 Single linkage would chain Color -> Glove Color -> Liner Color, merging the glove's colour
 with its liner's.
 """
-import collections, itertools, json, re
+import collections, itertools, json
 from collections import Counter
 
-from .train import (BOOL_SET, ROOT, attribute_columns, canon_token, is_test_row,
-                   learn_delimiters, load_config, null_set, read_frame, split_on)
+from .train import (BOOL_SET, attribute_columns, canon_token, cli_family, derived_path,
+                   is_test_row, learn_delimiters, load_config, null_set, read_frame,
+                   split_on)
 
 
 def column_values(cfg):
@@ -160,8 +161,9 @@ def build(cfg):
     return mapping, report, scores, header, settings
 
 
-def main():
-    cfg = load_config()
+def main(family=None):
+    cfg = load_config(family)
+    print("family %s" % cfg["family_name"])
     mapping, report, scores, header, settings = build(cfg)
     # The catalog's own brand column and the brand attribute are one thing; without this
     # a resolved brand can never match a catalog brand value.
@@ -172,8 +174,10 @@ def main():
                 "%r is clustered with other columns as %s; overriding it to %s would "
                 "split that family" % (column, existing, cfg["brand"]["attribute"]))
         mapping[column] = cfg["brand"]["attribute"]
-    (ROOT / cfg["dictionary_path"]).write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n")
-    (ROOT / settings["report_path"]).write_text(
+    out = derived_path(cfg, cfg["dictionary_path"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n")
+    derived_path(cfg, settings["report_path"]).write_text(
         json.dumps({"threshold": settings["merge_threshold"], "clusters": report},
                    indent=2) + "\n")
     print("%d columns merged into %d canonical attributes (threshold %.2f)"
@@ -194,4 +198,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    for name in cli_family(sys.argv[1:])[0]:
+        main(name)

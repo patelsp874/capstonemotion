@@ -24,7 +24,7 @@ from collections import defaultdict
 
 import openpyxl
 
-from .train import ROOT, load_config
+from .train import ROOT, cli_family, derived_path, load_config, null_set, read_frame
 
 norm = lambda text: re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
 
@@ -35,7 +35,9 @@ def _annotation_pairs(cfg, split_only=True):
     Restricted to the training split: these pairs are baked into a shipped artifact, so
     learning them from held-out queries would leak the split.
     """
-    gold, settings = cfg["gold"], cfg["brand"]
+    gold, settings = cfg.get("gold"), cfg["brand"]
+    if not gold or not (ROOT / gold["path"]).resolve().exists():
+        return {}, []
     columns = gold["columns"]
     book = openpyxl.load_workbook((ROOT / gold["path"]).resolve(),
                                   read_only=True, data_only=True)
@@ -61,7 +63,10 @@ def _annotation_pairs(cfg, split_only=True):
 
 def _log_manufacturers(cfg):
     """Manufacturer names the shoppers themselves selected as a facet."""
-    settings, log_cfg = cfg["brand"], cfg["search_log"]
+    settings, log_cfg = cfg["brand"], cfg.get("search_log")
+    if not log_cfg or "log_facet" not in settings \
+            or not (ROOT / log_cfg["path"]).resolve().exists():
+        return {}
     records = json.loads((ROOT / log_cfg["path"]).resolve().read_text())
     keys = (log_cfg["filter_prefix"] + settings["log_facet"] + log_cfg["filter_suffix"],
             settings["log_value_prefix"] + settings["log_facet"])
@@ -78,6 +83,26 @@ def _log_manufacturers(cfg):
                 clean = piece.split("|")[-1].strip()
                 if clean:
                     names.setdefault(norm(clean), clean)
+    return names
+
+
+def _catalog_names(cfg):
+    settings = cfg["brand"]
+    if not settings.get("catalog_vocabulary"):
+        return {}
+    nulls, values = null_set(cfg), []
+    for sheet in cfg["sheets"]:
+        df, header = read_frame(cfg, sheet)
+        for column in settings.get("catalog_columns", ()):
+            if column in header:
+                values += [str(v).strip() for v in df[header.index(column)].dropna().unique()]
+    excluded = {norm(v) for v in settings.get("exclude_names", ())}
+    values = [v for v in values if v and v.lower() not in nulls and norm(v) not in excluded]
+    names = {norm(v): v for v in values if len(norm(v)) >= 2}
+    for value in values:
+        surface = norm(re.sub(r"\s*\([^)]*\)", "", value))
+        if len(surface) >= 2:
+            names.setdefault(surface, value)
     return names
 
 
@@ -115,13 +140,15 @@ def build(cfg=None):
             vocabulary.setdefault(surface, canonical)
     for surface, canonical in _abbreviations(dict(vocabulary), raw_surfaces).items():
         vocabulary.setdefault(surface, canonical)
+    for surface, canonical in _catalog_names(cfg).items():
+        vocabulary.setdefault(surface, canonical)
     return vocabulary
 
 
 def load(cfg=None):
     """The built vocabulary, from disk if present so extraction need not rebuild it."""
     cfg = cfg or load_config()
-    path = ROOT / cfg["brand"]["path"]
+    path = derived_path(cfg, cfg["brand"]["file"])
     if path.exists():
         return json.loads(path.read_text())
     return build(cfg)
@@ -138,20 +165,26 @@ def resolve(vocabulary, text, fallback=True):
     return None, None
 
 
-def main():
-    cfg = load_config()
+def main(family=None):
+    cfg = load_config(family)
     vocabulary = build(cfg)
-    (ROOT / cfg["brand"]["path"]).write_text(json.dumps(vocabulary, indent=2, sort_keys=True) + "\n")
+    path = derived_path(cfg, cfg["brand"]["file"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(vocabulary, indent=2, sort_keys=True) + "\n")
     annotations, _ = _annotation_pairs(cfg)
     log = _log_manufacturers(cfg)
+    catalog = _catalog_names(cfg)
+    print("family %s" % cfg["family_name"])
     print("brand vocabulary %d surface forms -> %d canonical names"
           % (len(vocabulary), len(set(vocabulary.values()))))
     print("  from annotations (train split)  %d" % len(annotations))
     print("  from the search log             %d" % len(log))
+    print("  from the catalog                %d" % len(catalog))
     print("  derived abbreviations           %d"
-          % (len(vocabulary) - len({**annotations, **log})))
-    print("  written to %s" % cfg["brand"]["path"])
+          % (len(vocabulary) - len({**catalog, **annotations, **log})))
+    print("  written to %s" % path)
 
 
 if __name__ == "__main__":
-    main()
+    for name in cli_family(sys.argv[1:])[0]:
+        main(name)

@@ -88,6 +88,12 @@
   tr.rejected td { color: var(--low); }
   .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; background: var(--c); vertical-align: 1px; }
   .value { font-weight: 600; }
+  .converted { color: var(--steel); font-size: 14px; }
+  .product { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); font-size: 14px; text-transform: capitalize; }
+  .product.main { border-color: var(--ink); font-weight: 600; }
+  .family-line b { text-transform: capitalize; }
+  .family-line b.undefined { color: var(--review); }
+  .family-line .crumbs { color: var(--ink); }
   .op { color: var(--steel); font-weight: 400; }
   .op.ne { color: var(--not); font-weight: 600; }
   .bar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
@@ -151,11 +157,12 @@
 
   <section id="results" hidden>
     <div class="parsed" id="parsed" aria-label="Query with extracted attributes marked"></div>
+    <p class="engine family-line" id="family"></p>
 
     <h2>Attributes found</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Query text</th><th>Attribute</th><th>Value</th><th>Confidence</th><th>Status</th></tr></thead>
+        <thead><tr><th>Query text</th><th>Product</th><th>Attribute</th><th>Value</th><th>Confidence</th><th>Status</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -182,8 +189,17 @@
     "large nitrile glove 15 gauge",
     "small non nitrile gloves blue",
     "black nitrile 5 mil exam gloves xl",
-    "jeresey gloves not latex"
+    "jeresey gloves not latex",
+    "skf double sealed bearing 25 mm bore",
+    "bearing without snap ring c3 clearance",
+    "black nitrile gloves 6 mil and a double sealed ball bearing c3",
+    "hydraulic hose 1/2 in",
+    "belt",
+    "valve"
   ];
+  var ROUTED = { requested: "chosen by the caller", mentioned: "named in the query",
+                 determined: "found an attribute only it has", most_attributes: "most attributes",
+                 untriggered: "no product named" };
 
   var OPS = { eq: "", ne: "not", gt: "more than", lt: "less than", ge: "at least", le: "at most" };
   var STATUS = { accepted: "Accepted", needs_review: "Needs review", rejected: "Low confidence" };
@@ -283,6 +299,39 @@
     var assertions = data.assertions || [];
     var roles = data.roles || [];
 
+    var fam = data.family || {};
+    var line = $("family");
+    line.innerHTML = "";
+    var counts = fam.attributes || {};
+    var tally = Object.keys(counts).map(function (n) { return n + " " + counts[n]; }).join(" vs ");
+    if (fam.status === "undefined") {
+      line.append("Main product: ", el("b", "undefined", "Undefined"));
+      var why = (fam.evidence || []).filter(function (e) { return /^main product undefined/.test(e); })[0];
+      if (why) line.append(" · " + why.replace(/^main product undefined: /, ""));
+    } else if (fam.name) {
+      line.append("Main product: ", el("b", "", fam.name));
+      if (fam.mixed) {
+        line.append(" · also " + (fam.also || []).join(", ") + " · " + tally + " attributes");
+      } else {
+        line.append(" · " + (ROUTED[fam.how] || fam.how) +
+          (fam.confidence != null ? " (" + Math.round(fam.confidence * 100) + "%)" : ""));
+      }
+    }
+    if (fam.taxonomy && fam.taxonomy.length) {
+      line.append(el("br"), "Category: ", el("span", "crumbs", fam.taxonomy.join(" \u203A ")));
+      var cat = fam.category;
+      if (cat && !cat.confident) {
+        line.append(" (" + Math.round(cat.share * 100) + "% of the categories \u201C" + cat.text +
+          "\u201D names) \u00B7 could also be: " +
+          cat.alternatives.map(function (a) { return a[a.length - 1]; }).join(", "));
+      }
+    }
+    var named = (data.taxonomy || []).map(function (m) {
+      return "\u201C" + m.text + "\u201D \u2192 " + m.path[m.path.length - 1] +
+        (Object.keys(m.families).length ? "" : " (no catalog yet)");
+    });
+    if (named.length) line.append(el("br"), "Query names: " + named.join(", "));
+
     // Parsed query: split the query at every span boundary.
     var marks = assertions.map(function (a) { return { start: a.span[0], end: a.span[1], a: a }; })
       .concat(roles.map(function (r) { return { start: r.span[0], end: r.span[1], role: r }; }))
@@ -326,7 +375,7 @@
     if (!assertions.length) {
       var tr = el("tr");
       var td = el("td", "", "No attributes found in this query.");
-      td.colSpan = 5;
+      td.colSpan = 6;
       tr.appendChild(td);
       rows.appendChild(tr);
     }
@@ -335,6 +384,8 @@
       var tr = el("tr", a.status);
 
       tr.appendChild(el("td", "", "\u201C" + a.text + "\u201D"));
+      tr.appendChild(el("td")).appendChild(
+        el("span", "product" + (a.family === fam.name ? " main" : ""), a.family || ""));
 
       var attrTd = el("td");
       var sw = el("span", "swatch");
@@ -345,6 +396,7 @@
       var valTd = el("td");
       if (OPS[a.op]) valTd.append(el("span", "op " + a.op, OPS[a.op] + " "));
       valTd.append(el("span", "value", formatValue(top)));
+      if (top.converted) valTd.append(el("span", "converted", " = " + formatValue(top.converted)));
       var details = el("details");
       details.appendChild(el("summary", "", "Why"));
       var ul = el("ul");
@@ -386,10 +438,12 @@
   function summary(data) {
     return {
       query: data.query,
+      main_product: (data.family || {}).name,
       attributes: (data.assertions || []).map(function (a) {
         var top = a.candidates[0];
-        var out = { text: a.text, attribute: prettyAttr(top.attribute), value: top.value };
+        var out = { text: a.text, product: a.family, attribute: prettyAttr(top.attribute), value: top.value };
         if (top.unit) out.unit = top.unit;
+        if (top.converted) out.converted = top.converted;
         out.operator = a.op;
         out.confidence = top.confidence;
         out.status = a.status;

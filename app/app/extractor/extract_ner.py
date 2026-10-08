@@ -7,20 +7,18 @@ instead of failing to boot. The hybrid falls back to the catalog rules in that c
 """
 import json
 import sys
-import time
+import threading
 
-from .gold import NER_DIR
-from .train import load_config
-
-CFG = load_config()
-LOAD_SECONDS = 0.0
+from .gold import ner_dir
+from .train import cli_family, load_config
 
 _STATE = {}
+_LOCK = threading.Lock()
 
 
-def available():
+def available(family=None):
     """True when a trained model is present on disk and torch can be imported."""
-    if not (NER_DIR / "config.json").exists():
+    if not (ner_dir(load_config(family)) / "config.json").exists():
         return False
     try:
         import torch  # noqa: F401
@@ -30,25 +28,32 @@ def available():
     return True
 
 
-def _load():
+def _load(family):
     """Load once, on first prediction, so import stays cheap and torch stays optional."""
-    if _STATE:
-        return _STATE
-    if not available():
+    cfg = load_config(family)
+    name = cfg["family_name"]
+    if name in _STATE:
+        return _STATE[name]
+    with _LOCK:
+        if name not in _STATE:
+            _STATE[name] = _read(cfg)
+    return _STATE[name]
+
+
+def _read(cfg):
+    name, directory = cfg["family_name"], ner_dir(cfg)
+    if not available(name):
         raise RuntimeError(
             "No trained model at %s. Train one with:\n"
-            "    python -m app.extractor.train_ner" % NER_DIR)
-    global LOAD_SECONDS
-    started = time.perf_counter()
+            "    python -m app.extractor.train_ner --family %s" % (directory, name))
     import torch
     from transformers import AutoModelForTokenClassification, AutoTokenizer
-    model = AutoModelForTokenClassification.from_pretrained(NER_DIR)
+    model = AutoModelForTokenClassification.from_pretrained(directory)
     model.eval()
-    _STATE.update(torch=torch, tokenizer=AutoTokenizer.from_pretrained(NER_DIR),
-                  model=model,
-                  id2tag={int(i): t for i, t in model.config.id2label.items()})
-    LOAD_SECONDS = time.perf_counter() - started
-    return _STATE
+    return {"torch": torch, "tokenizer": AutoTokenizer.from_pretrained(directory),
+            "model": model,
+            "max_tokens": cfg.get("gold", {}).get("max_query_tokens"),
+            "id2tag": {int(i): t for i, t in model.config.id2label.items()}}
 
 
 def _runs(offsets, tags, probs, best):
@@ -72,14 +77,14 @@ def _runs(offsets, tags, probs, best):
     return spans
 
 
-def predict(query, min_confidence=0.0):
+def predict(query, family=None, min_confidence=0.0):
     """[{span, text, attribute, confidence}] -- empty when no model is deployed."""
-    if not available():
+    if not available(family):
         return []
-    state = _load()
+    state = _load(family)
     with state["torch"].no_grad():
         batch = state["tokenizer"](
-            query, truncation=True, max_length=CFG["gold"]["max_query_tokens"],
+            query, truncation=True, max_length=state["max_tokens"],
             return_offsets_mapping=True, return_tensors="pt")
         offsets = batch.pop("offset_mapping")[0].tolist()
         probs = state["model"](**batch).logits[0].softmax(-1)
@@ -98,8 +103,10 @@ def predict(query, min_confidence=0.0):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit('usage: python -m app.extractor.extract_ner "black nitrile gloves"')
-    text = " ".join(sys.argv[1:])
-    print(json.dumps({"query": text, "model_available": available(),
-                      "spans": predict(text)}, indent=2))
+    families, args = cli_family(sys.argv[1:])
+    if not args:
+        sys.exit('usage: python -m app.extractor.extract_ner [--family NAME] "black nitrile gloves"')
+    text = " ".join(args)
+    print(json.dumps({"query": text, "family": families[0],
+                      "model_available": available(families[0]),
+                      "spans": predict(text, families[0])}, indent=2))

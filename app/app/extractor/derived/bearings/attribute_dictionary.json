@@ -1,0 +1,21 @@
+{
+  "Bearing Type": "ATTR_PRODUCT_TYPE",
+  "Inner Race Width": "ATTR_INNER_RACE_WIDTH",
+  "Length Through Bore": "ATTR_INNER_RACE_WIDTH",
+  "Lubrication Hole Type": "ATTR_LUBRICATION_TYPE",
+  "Lubrication Type": "ATTR_LUBRICATION_TYPE",
+  "Manufacturer": "Brand",
+  "Max Rpm": "ATTR_MAX_RPM",
+  "Outer Race Width": "ATTR_INNER_RACE_WIDTH",
+  "Outer Ring Width": "ATTR_OVERALL_WIDTH",
+  "Outside Diameter": "ATTR_OUTSIDE_DIAMETER",
+  "Outside Diameter Design": "ATTR_OUTSIDE_RING_SHAPE",
+  "Outside Ring Shape": "ATTR_OUTSIDE_RING_SHAPE",
+  "Overall Height": "ATTR_OVERALL_WIDTH",
+  "Overall Length": "ATTR_OUTSIDE_DIAMETER",
+  "Overall Width": "ATTR_OVERALL_WIDTH",
+  "Product Type": "ATTR_PRODUCT_TYPE",
+  "Speed": "ATTR_MAX_RPM",
+  "Style": "ATTR_TYPE_OF_BEARING",
+  "Type Of Bearing": "ATTR_TYPE_OF_BEARING"
+}

@@ -1,0 +1,23 @@
+{
+  "allowed": {
+    "Bore Type": [
+      "Hex",
+      "Square",
+      "Straight",
+      "Tapered 1:12"
+    ],
+    "Closure Type": [
+      "Double Sealed",
+      "Double Shielded",
+      "Open",
+      "Single Seal & Single Shield",
+      "Single Sealed",
+      "Single Shielded"
+    ],
+    "Snap Ring Included": [
+      "With Snap Ring",
+      "Without Snap Ring"
+    ]
+  },
+  "maps": {}
+}

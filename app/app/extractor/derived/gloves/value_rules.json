@@ -1,0 +1,18 @@
+{
+  "allowed": {},
+  "maps": {
+    "ATTR_GLOVE_SIZE": {
+      "4XL": "4XL or Size 13",
+      "5XL": "5XL or Size 14",
+      "L": "L or Size 9",
+      "M": "M or Size 8",
+      "S": "S or Size 7",
+      "XL": "XL or Size 10",
+      "XS": "XS or Size 6",
+      "XXL": "XXL or Size 11",
+      "XXS": "XXS or Size 5",
+      "XXXL": "XXXL or Size 12",
+      "XXXS": "XXXS or Size 4"
+    }
+  }
+}

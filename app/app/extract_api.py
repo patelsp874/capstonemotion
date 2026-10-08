@@ -1,11 +1,7 @@
 # Query attribute extraction endpoint.
 #
 #   POST /api/extract  {"query": "large nitrile glove 15 gauge"}
-#   GET  /api/extract?query=...
-#   GET  /api/extract/health : whether the span model is deployed alongside the rules
 #
-# This service reads a search query and reports the attributes it asserts, each with the
-# evidence behind it. It does NOT search for or return products.
 #
 # The extractor is imported on first use, not at boot: it loads spaCy and the catalog
 # artifact, which would otherwise slow every container start and make /healthz depend on
@@ -24,20 +20,24 @@ def _extractor():
         from . import extractor
         _engine["extract"] = extractor.extract
         _engine["model_available"] = extractor.model_available
+        _engine["models_available"] = extractor.models_available
+        _engine["trained_families"] = extractor.trained_families
+        _engine["family_names"] = extractor.family_names
     return _engine
 
 
-def _query_text():
-    if request.method == "POST":
-        body = request.get_json(silent=True) or {}
-        return body.get("query") or body.get("q") or ""
-    return request.args.get("query") or request.args.get("q") or ""
+def _param(*names):
+    body = (request.get_json(silent=True) or {}) if request.method == "POST" else request.args
+    return next((body.get(name) for name in names if body.get(name)), "")
 
 
 @bp.get("/health")
 def health():
     try:
-        return jsonify(status="ok", model=_extractor()["model_available"]())
+        engine = _extractor()
+        return jsonify(status="ok", model=engine["model_available"](),
+                       models=engine["models_available"](),
+                       families=engine["trained_families"]())
     except Exception as exc:  # noqa: BLE001 - report degraded rather than 500
         current_app.logger.warning("extractor unavailable: %s", exc)
         return jsonify(status="degraded", error=str(exc)), 503
@@ -46,13 +46,20 @@ def health():
 @bp.route("", methods=["GET", "POST"])
 @bp.route("/", methods=["GET", "POST"])
 def extract():
-    query = str(_query_text()).strip()
+    query = str(_param("query", "q")).strip()
+    family = str(_param("family")).strip() or None
     if not query:
         return jsonify(error="provide a 'query'"), 400
     if len(query) > MAX_QUERY_CHARS:
         return jsonify(error="query longer than %d characters" % MAX_QUERY_CHARS), 413
     try:
-        return jsonify(_extractor()["extract"](query))
+        engine = _extractor()
+        if family and family not in engine["trained_families"]():
+            known = family in engine["family_names"]()
+            return jsonify(error=("family %r is configured but not trained" if known
+                                  else "unknown family %r") % family,
+                           families=engine["trained_families"]()), 400
+        return jsonify(engine["extract"](query, family))
     except Exception as exc:  # noqa: BLE001 - a bad query must not take the service down
         current_app.logger.exception("extraction failed")
         return jsonify(error="extraction failed", detail=str(exc)), 500

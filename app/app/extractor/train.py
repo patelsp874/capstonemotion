@@ -12,30 +12,73 @@ except ModuleNotFoundError as exc:
         "Missing dependency: %s\n"
         "Run this with the project virtualenv, from the project directory:\n"
         "    cd %s\n"
-        "    ./.venv/bin/python src/train.py\n"
+        "    ./.venv/bin/python -m app.extractor.train --family <name>\n"
         "First-time setup:\n"
         "    python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt\n"
         "    ./.venv/bin/python -m spacy download en_core_web_sm"
         % (exc.name, Path(__file__).resolve().parent.parent)) from None
 
 ROOT = Path(__file__).resolve().parent
-_CONFIG = json.loads((ROOT / "config.json").read_text())
-ARTIFACT = ROOT / "derived" / "model.json"
+CONFIG_PATH = ROOT / "config.json"
+_CONFIG = json.loads(CONFIG_PATH.read_text())
 
 # Unit surface -> canonical alias, then alias -> (base unit, factor).
-# General knowledge, not dataset schema.
 UNIT_ALIAS = _CONFIG["language"]["unit_spellings"]
-UNIT_BASE = {
-    "mil": ("mil", 1.0), "in": ("mm", 25.4), "ft": ("mm", 304.8), "mm": ("mm", 1.0),
-    "cm": ("mm", 10.0), "m": ("mm", 1000.0), "oz": ("g", 28.3495), "lb": ("g", 453.592),
-    "g": ("g", 1.0), "kg": ("g", 1000.0), "ga": ("ga", 1.0), "psi": ("psi", 1.0),
-    "f": ("f", 1.0), "c": ("c", 1.0),
-}
+UNIT_BASE = {alias: (base[0], base[1], base[2] if len(base) > 2 else 0.0)
+             for alias, base in _CONFIG["language"]["unit_bases"].items()}
 BOOL_SET = set(_CONFIG["language"]["boolean_values"])
 
 
-def load_config():
-    return json.loads((ROOT / "config.json").read_text())
+def _merged(shared, override):
+    out = dict(shared)
+    for key, value in override.items():
+        out[key] = (_merged(out[key], value)
+                    if isinstance(value, dict) and isinstance(out.get(key), dict) else value)
+    return out
+
+
+def family_names():
+    return list(_CONFIG["families"])
+
+
+_MERGED = {}
+
+
+def load_config(family=None):
+    name = family or _CONFIG["family"]["default"]
+    if name not in _CONFIG["families"]:
+        raise ValueError("unknown product family %r (configured: %s)"
+                         % (name, ", ".join(_CONFIG["families"])))
+    if name not in _MERGED:
+        cfg = _merged({k: v for k, v in _CONFIG.items() if k != "families"},
+                      _CONFIG["families"][name])
+        cfg["families"], cfg["family_name"] = _CONFIG["families"], name
+        _MERGED[name] = cfg
+    return _MERGED[name]
+
+
+def derived_path(cfg, *parts):
+    return ROOT / cfg["derived_dir"].format(family=cfg["family_name"]) / Path(*parts)
+
+
+def artifact_path(cfg):
+    return derived_path(cfg, "model.json")
+
+
+def cli_family(argv):
+    argv = list(argv)
+    if "--all" in argv:
+        argv.remove("--all")
+        return family_names(), argv
+    if "--family" in argv:
+        index = argv.index("--family")
+        if index + 1 >= len(argv):
+            raise SystemExit("--family needs a name (configured: %s)"
+                             % ", ".join(family_names()))
+        name = argv[index + 1]
+        del argv[index:index + 2]
+        return [load_config(name)["family_name"]], argv
+    return [load_config()["family_name"]], argv
 
 
 def load_dictionary(cfg):
@@ -43,17 +86,18 @@ def load_dictionary(cfg):
 
     When the real dictionary arrives, this is the only function that should change.
     """
-    path = cfg.get("dictionary_path")
-    if not path:
+    path = derived_path(cfg, cfg["dictionary_path"])
+    if not path.exists():
         return {}
-    return {str(k): str(v) for k, v in json.loads((ROOT / path).read_text()).items()}
+    return {str(k): str(v) for k, v in json.loads(path.read_text()).items()}
 
 
 def parse_number(text):
     """'9', '9.5', '1/2' -> float, else None."""
-    m = re.fullmatch(r"(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)", text)
+    m = re.fullmatch(r"(?:(\d+)-)?(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)", text)
     if m:
-        return float(m.group(1)) / float(m.group(2))
+        whole = float(m.group(1)) if m.group(1) else 0.0
+        return whole + float(m.group(2)) / float(m.group(3))
     try:
         return float(text)
     except ValueError:
@@ -70,15 +114,40 @@ def format_number(value):
 def canon_token(text):
     """Canonical form of one token: numbers to %g, unit spellings to one alias."""
     low = text.lower().strip()
-    alias = UNIT_ALIAS.get(low)
+    alias = UNIT_ALIAS.get("".join(low.split()))
     if alias:
         return alias
     num = parse_number(low)
     return format_number(num) if num is not None else low
 
 
+def to_base(magnitude, unit):
+    base = UNIT_BASE[unit]
+    return magnitude * base[1] + base[2]
+
+
+def from_base(magnitude, unit):
+    base = UNIT_BASE[unit]
+    return (magnitude - base[2]) / base[1]
+
+
 @spacy.Language.component("canonicalize")
 def _canonicalize(doc):
+    merged = set()
+    with doc.retokenize() as retokenizer:
+        for token in doc[:-2]:
+            hyphen, fraction = doc[token.i + 1], doc[token.i + 2]
+            if token.text.isdigit() and hyphen.text == "-" and not token.whitespace_ \
+                    and not hyphen.whitespace_ and re.fullmatch(r"\d+/\d+", fraction.text):
+                retokenizer.merge(doc[token.i:token.i + 3])
+                merged.update((token.i, hyphen.i, fraction.i))
+        for token in doc[:-1]:
+            if {token.i, token.i + 1} & merged:
+                continue
+            joined = (token.text + doc[token.i + 1].text).lower()
+            if not token.text.isalnum() and joined in UNIT_ALIAS \
+                    and not (token.i and doc[token.i - 1].text + token.text in UNIT_ALIAS):
+                retokenizer.merge(doc[token.i:token.i + 2])
     for token in doc:
         token.norm_ = canon_token(token.text)
     return doc
@@ -113,8 +182,9 @@ def quantity_of(key):
         return None
     if len(parts) == 1:
         return (num, "", "", num)
-    base = UNIT_BASE.get(parts[1])
-    return (num * base[1], base[0], parts[1], num) if base else None
+    if parts[1] not in UNIT_BASE:
+        return None
+    return (to_base(num, parts[1]), UNIT_BASE[parts[1]][0], parts[1], num)
 
 
 TEXT_SEPARATOR = " | "   # keeps an n-gram from straddling two text columns
@@ -308,7 +378,9 @@ def tidy_values(df, cols, nulls, delimiters=None, cfg=None):
 
 def load_log_events(cfg):
     """[(query, sku)] from the production search log, for distant supervision."""
-    log = cfg["search_log"]
+    log = cfg.get("search_log")
+    if not log:
+        return []
     path = (ROOT / log["path"]).resolve()
     if not path.exists():
         return []
@@ -398,7 +470,10 @@ def _new_counts():
             "display": defaultdict(lambda: defaultdict(int)),
             "cues": defaultdict(lambda: defaultdict(int)),
             "units": defaultdict(lambda: defaultdict(int)),
-            "ranges": {}, "seen_values": defaultdict(set)}
+            "ranges": {}, "seen_values": defaultdict(set),
+            "designations": {"base": defaultdict(int), "filled": defaultdict(int),
+                             "code_rows": defaultdict(int),
+                             "joint": defaultdict(int), "code_filled": defaultdict(int)}}
 
 
 def _training_rows(cfg, sheet):
@@ -465,7 +540,7 @@ def _tally_values(counts, long, min_count):
         counts["ranges"][bounds] = (min(low, quantity[0]), max(high, quantity[0]))
 
 
-def _tally_text_alignment(counts, nlp, df, text_cols, long):
+def _tally_text_alignment(counts, nlp, df, text_cols, long, cue_sides):
     """Find each row's own values inside that row's own prose."""
     row_values = defaultdict(lambda: defaultdict(set))
     for record in long.itertuples(index=False):
@@ -484,9 +559,70 @@ def _tally_text_alignment(counts, nlp, df, text_cols, long):
                 if norms[position:position + len(parts)] != parts:
                     continue
                 counts["forms"][key][attribute] += 1
-                if position and lemmas[position - 1].isalpha():
+                after = position + len(parts)
+                if "before" in cue_sides and position and lemmas[position - 1].isalpha():
                     counts["cues"][attribute][lemmas[position - 1]] += 1
+                if "after" in cue_sides and after < len(lemmas) and lemmas[after].isalpha():
+                    counts["cues"][attribute][lemmas[after]] += 1
                 break
+
+
+def code_segments(part):
+    found = set()
+    for piece in re.split(r"[\s\-/.,()]+", str(part).upper()):
+        series = re.match(r"^\d{3,}(?=[A-Z])", piece)
+        if series:
+            piece = piece[series.end():]
+        if len(piece) >= 2 and re.search(r"[A-Z]", piece):
+            found.add(piece.lower())
+    return found
+
+
+def _tally_designations(counts, df, header, attr_cols, dictionary, nulls, cfg):
+    settings = cfg.get("designations")
+    if not settings or settings["column"] not in header:
+        return
+    source = header.index(settings["column"])
+    excluded = set(settings.get("exclude_attributes", ()))
+    columns = [c for c in attr_cols
+               if df[c].nunique(dropna=True) <= settings["max_distinct_values"]
+               and dictionary.get(header[c], header[c]) not in excluded]
+    tally = counts["designations"]
+    for row in df.itertuples(index=False, name=None):
+        codes = code_segments(row[source]) if isinstance(row[source], str) else set()
+        for code in codes:
+            tally["code_rows"][code] += 1
+        for column in columns:
+            value = row[column]
+            if not isinstance(value, str) or value.strip().lower() in nulls:
+                continue
+            attribute = dictionary.get(header[column], header[column])
+            pair = (attribute, value.strip())
+            tally["base"][pair] += 1
+            tally["filled"][attribute] += 1
+            for code in codes:
+                tally["joint"][(code, pair)] += 1
+                tally["code_filled"][(code, attribute)] += 1
+
+
+def _build_designations(counts, cfg):
+    settings = cfg.get("designations")
+    if not settings:
+        return {}
+    tally, out = counts["designations"], defaultdict(list)
+    for (code, (attribute, value)), joint in tally["joint"].items():
+        of = tally["code_filled"][(code, attribute)]
+        if of < settings["min_count"]:
+            continue
+        if of / tally["code_rows"][code] < settings["min_coverage"]:
+            continue
+        purity = joint / of
+        lift = purity / (tally["base"][(attribute, value)] / tally["filled"][attribute])
+        if purity >= settings["min_purity"] and lift >= settings["min_lift"]:
+            out[code].append({"attribute": attribute, "value": value, "count": joint,
+                              "of": of})
+    return {code: sorted(found, key=lambda f: -f["count"] / f["of"])
+            for code, found in sorted(out.items())}
 
 
 def _process_sheet(cfg, sheet, nlp, nulls, dictionary, counts, products, delimiters,
@@ -500,12 +636,15 @@ def _process_sheet(cfg, sheet, nlp, nulls, dictionary, counts, products, delimit
     for column, separators in applied.items():
         delimiters.setdefault(header[column], sorted(set(separators)))
 
-    _collect_products(products, df, header, attr_cols, applied, dictionary,
-                      header.index(cfg["search_log"]["sku_column"]))
+    sku_column = cfg.get("search_log", {}).get("sku_column")
+    if sku_column in header:
+        _collect_products(products, df, header, attr_cols, applied, dictionary,
+                          header.index(sku_column))
     long = _keyed_values(tidy_values(df, attr_cols, nulls, proven), nlp, header,
                          dictionary, cfg["max_form_tokens"])
     _tally_values(counts, long, cfg["min_count"])
-    _tally_text_alignment(counts, nlp, df, text_cols, long)
+    _tally_text_alignment(counts, nlp, df, text_cols, long, cfg["cue_sides"])
+    _tally_designations(counts, df, header, attr_cols, dictionary, nulls, cfg)
     return len(df), {header[c]: sorted(set(v)) for c, v in proven.items()}
 
 
@@ -536,8 +675,9 @@ def _build_artifact(counts, cfg, delimiters, attributes, train_rows):
     return model, boolean
 
 
-def _summarise(model, boolean, proven, synonym_events, elapsed):
+def _summarise(model, boolean, proven, synonym_events, elapsed, artifact):
     separators = sorted({repr(c) for v in model["delimiters"].values() for c in v})
+    print("family               %s" % model["family"])
     print("train rows           %d" % model["train_rows"])
     print("attributes learned   %d (boolean-only columns skipped: %d)"
           % (len({a for f in model["forms"].values() for a in f["attrs"]}), len(boolean)))
@@ -546,13 +686,13 @@ def _summarise(model, boolean, proven, synonym_events, elapsed):
           % (len(model["delimiters"]), len(proven), ", ".join(separators)))
     print("query synonyms       %d learned from %d joined search-log events"
           % (len(model["synonyms"]), synonym_events))
-    print("artifact             %s  %.1f KB" % (ARTIFACT.name, ARTIFACT.stat().st_size / 1024))
+    print("artifact             %s  %.1f KB" % (artifact, artifact.stat().st_size / 1024))
     print("training time        %.2f s" % elapsed)
 
 
-def main():
+def main(family=None):
     started = time.perf_counter()
-    cfg = load_config()
+    cfg = load_config(family)
     nlp, nulls, dictionary = make_nlp(), null_set(cfg), load_dictionary(cfg)
     counts, products = _new_counts(), {}
     delimiters, attributes, train_rows, proven = {}, set(), 0, {}
@@ -564,14 +704,20 @@ def main():
         train_rows += rows
 
     model, boolean = _build_artifact(counts, cfg, delimiters, attributes, train_rows)
+    model["family"] = cfg["family_name"]
+    model["designations"] = _build_designations(counts, cfg)
     model["split_on"] = {a: sorted(c) for a, c in sorted(proven.items())}
     model["synonyms"], synonym_events = learn_synonyms(
         load_log_events(cfg), products, model["forms"], cfg)
 
-    ARTIFACT.parent.mkdir(exist_ok=True)
-    ARTIFACT.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")))
-    _summarise(model, boolean, proven, synonym_events, time.perf_counter() - started)
+    artifact = artifact_path(cfg)
+    artifact.parent.mkdir(parents=True, exist_ok=True)
+    artifact.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")))
+    _summarise(model, boolean, proven, synonym_events, time.perf_counter() - started,
+               artifact)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    for name in cli_family(sys.argv[1:])[0]:
+        main(name)
