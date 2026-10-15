@@ -6,10 +6,8 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
-from .gold import NER_DIR, load_gold
-from .train import load_config
-
-
+from .gold import load_gold, ner_dir
+from .train import cli_family, load_config
 
 
 def bio_labels(labels):
@@ -40,14 +38,14 @@ def encode(tokenizer, examples, tag2id, cfg):
     return batch["input_ids"], batch["attention_mask"], tags
 
 
-def main():
-    cfg = load_config()
+def main(family=None):
+    cfg = load_config(family)
+    data, labels = load_gold(cfg)
     gold = cfg["gold"]
     torch.manual_seed(gold["seed"])
     random.seed(gold["seed"])
     np.random.seed(gold["seed"])
 
-    data, labels = load_gold(cfg)
     tag2id = bio_labels(labels)
     train = data[gold["train_split"]]
     print("labels %d (%d BIO tags) | train queries %d | train spans %d"
@@ -80,13 +78,16 @@ def main():
             total += loss.item()
         print("  epoch %d/%d  loss %.4f" % (epoch + 1, gold["epochs"], total / len(loader)))
 
-    NER_DIR.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(NER_DIR)
-    tokenizer.save_pretrained(NER_DIR)
-    (NER_DIR / "labels.json").write_text(json.dumps(labels, indent=2))
-    size = sum(f.stat().st_size for f in NER_DIR.rglob("*") if f.is_file())
-    print("saved %s  %.0f MB  |  %.1f s" % (NER_DIR, size / 1e6, time.perf_counter() - started))
+    directory = ner_dir(cfg)
+    directory.mkdir(parents=True, exist_ok=True)
+    model.save_pretrained(directory)
+    tokenizer.save_pretrained(directory)
+    (directory / "labels.json").write_text(json.dumps(labels, indent=2))
+    size = sum(f.stat().st_size for f in directory.rglob("*") if f.is_file())
+    print("saved %s  %.0f MB  |  %.1f s" % (directory, size / 1e6, time.perf_counter() - started))
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    for name in cli_family(sys.argv[1:])[0]:
+        main(name)

@@ -10,14 +10,15 @@ discrimination only becomes real once a second catalog is listed in config["fami
 """
 import json
 import re
+import threading
 from collections import Counter, defaultdict
 
 import openpyxl
+from spacy.lang.en.stop_words import STOP_WORDS
 
-from .train import ROOT, load_config
+from .train import ROOT, family_names, load_config
 
 TOKEN = re.compile(r"[a-z][a-z-]{1,}")
-PROFILE_PATH = "derived/families.json"
 
 
 def tokenize(text):
@@ -26,60 +27,71 @@ def tokenize(text):
             for w in TOKEN.findall(str(text).lower())]
 
 
-def _columns(header, cfg, family):
-    wanted = set(family.get("text_columns", cfg["text_columns"]))
-    return [i for i, h in enumerate(header) if h in wanted]
-
-
-def _scan(path, cfg, family):
+def _scan(cfg):
     """Document frequency of every word over the family's products."""
-    book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    sheet = book[family.get("sheet", cfg["sheets"][0]["name"])]
-    rows = sheet.iter_rows(values_only=True)
-    header = [str(h).strip() if h is not None else "" for h in next(rows)]
-    columns = _columns(header, cfg, family)
-    attributes = [i for i, h in enumerate(header)
-                  if h and i not in columns and h not in set(cfg["ignored_columns"])]
+    book = openpyxl.load_workbook((ROOT / cfg["data_path"]).resolve(),
+                                  read_only=True, data_only=True)
+    skip = set(cfg["ignored_columns"]) | {cfg["id_column"]}
     nulls = set(cfg["null_values"])
-
     frequency, products = Counter(), 0
-    for row in rows:
-        if row is None or all(c is None for c in row):
-            continue
-        products += 1
-        words = set()
-        for i in columns + attributes:
-            value = row[i] if i < len(row) else None
-            if value is None or str(value).strip() in nulls:
+    for sheet in cfg["sheets"]:
+        rows = book[sheet["name"]].iter_rows(values_only=True,
+                                             min_row=sheet["header_row"])
+        header = [str(h).strip() if h is not None else "" for h in next(rows)]
+        columns = [i for i, h in enumerate(header) if h and h not in skip]
+        for row in rows:
+            if row is None or all(c is None for c in row):
                 continue
-            words.update(tokenize(value))
-        frequency.update(words)
+            products += 1
+            words = set()
+            for i in columns:
+                value = row[i] if i < len(row) else None
+                if value is None or str(value).strip() in nulls:
+                    continue
+                words.update(tokenize(value))
+            frequency.update(words)
     book.close()
     return frequency, products
+
+
+def _profile_path(cfg):
+    return ROOT / cfg["family"]["profile_path"]
 
 
 def build(cfg=None):
     cfg = cfg or load_config()
     profiles = {}
-    for family in cfg["families"]:
-        path = (ROOT / family["path"]).resolve()
-        frequency, products = _scan(path, cfg, family)
+    for name in family_names():
+        frequency, products = _scan(load_config(name))
         floor = cfg["family"]["min_document_frequency"]
-        profiles[family["name"]] = {
-            "products": products,
-            "tokens": {w: c for w, c in frequency.items() if c >= floor}}
-    out = ROOT / PROFILE_PATH
+        profiles[name] = {"products": products,
+                          "tokens": {w: c for w, c in frequency.items() if c >= floor}}
+    out = _profile_path(cfg)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(profiles, indent=1, sort_keys=True))
     return profiles
 
 
+_LOADED = {}
+_LOCK = threading.Lock()
+
+
 def load(cfg=None):
     cfg = cfg or load_config()
-    path = ROOT / PROFILE_PATH
-    if not path.exists():
-        raise SystemExit("no family profiles; run: python src/family.py build")
-    return json.loads(path.read_text())
+    path = _profile_path(cfg)
+    if path not in _LOADED:
+        if not path.exists():
+            raise FileNotFoundError(
+                "no family profiles; run: python -m app.extractor.family build")
+        with _LOCK:
+            _LOADED.setdefault(path, json.loads(path.read_text()))
+    return _LOADED[path]
+
+
+def _not_evidence(cfg):
+    language = cfg["language"]
+    return set(tokenize(" ".join(language["negators"] + language["operator_words"]
+                                 + list(language["unit_spellings"]) + sorted(STOP_WORDS))))
 
 
 def _prevalence(profiles):
@@ -99,7 +111,8 @@ def classify(query, profiles=None, cfg=None):
     cfg = cfg or load_config()
     profiles = profiles or load(cfg)
     prevalence = _prevalence(profiles)
-    words = tokenize(query)
+    ignored = _not_evidence(cfg)
+    words = [w for w in tokenize(query) if w not in ignored]
 
     scores, carried = defaultdict(float), defaultdict(list)
     for word in words:
@@ -147,4 +160,5 @@ if __name__ == "__main__":
     elif len(sys.argv) > 1:
         print(json.dumps(classify(" ".join(sys.argv[1:])), indent=2))
     else:
-        raise SystemExit('usage: python src/family.py build | python src/family.py "<query>"')
+        raise SystemExit('usage: python -m app.extractor.family build | '
+                         'python -m app.extractor.family "<query>"')

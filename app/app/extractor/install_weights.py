@@ -18,7 +18,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from .gold import NER_DIR
+from .gold import ner_dir
+from .train import cli_family, load_config
 
 REQUIRED = ("config.json", "labels.json", "tokenizer.json")
 CHUNK = 1 << 20
@@ -51,7 +52,7 @@ def _model_root(unpacked):
     raise SystemExit("archive has no model directory (looked for %s)" % ", ".join(REQUIRED))
 
 
-def install(archive, sha256=None, destination=NER_DIR):
+def install(archive, sha256=None, destination=None):
     archive = Path(archive).expanduser().resolve()
     if not archive.is_file():
         raise SystemExit("no such file: %s" % archive)
@@ -67,7 +68,7 @@ def install(archive, sha256=None, destination=NER_DIR):
         _unpack(archive, unpacked)
         root = _model_root(unpacked)
 
-        destination = Path(destination)
+        destination = Path(destination or ner_dir(load_config()))
         destination.parent.mkdir(parents=True, exist_ok=True)
         staged = destination.with_name(destination.name + ".incoming")
         shutil.rmtree(staged, ignore_errors=True)
@@ -85,15 +86,21 @@ def install(archive, sha256=None, destination=NER_DIR):
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         raise SystemExit(__doc__)
+    if "--all" in argv:
+        raise SystemExit("weights belong to one family; name it with --family")
+    families, argv = cli_family(argv)
+    family = families[0]
     sha = None
     if "--sha256" in argv:
         index = argv.index("--sha256")
         sha = argv[index + 1]
         argv = argv[:index] + argv[index + 2:]
-    install(argv[0], sha)
+    if not argv:
+        raise SystemExit(__doc__)
+    install(argv[0], sha, ner_dir(load_config(family)))
 
     from . import extract_ner
-    if extract_ner.available():
+    if extract_ner.available(family):
         print("\nmodel is live -- /api/extract will report engine=\"hybrid\"")
     else:
         print("\nweights are in place, but torch/transformers are not installed;"

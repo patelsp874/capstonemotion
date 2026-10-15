@@ -14,11 +14,12 @@ Clusters use complete linkage: every pair inside a cluster must clear the thresh
 Single linkage would chain Color -> Glove Color -> Liner Color, merging the glove's colour
 with its liner's.
 """
-import collections, itertools, json, re
+import collections, itertools, json
 from collections import Counter
 
-from .train import (BOOL_SET, ROOT, attribute_columns, canon_token, is_test_row,
-                   learn_delimiters, load_config, null_set, read_frame, split_on)
+from .train import (BOOL_SET, attribute_columns, canon_token, cli_family, derived_path,
+                   is_test_row, learn_delimiters, load_config, null_set, read_frame,
+                   split_on)
 
 
 def column_values(cfg):
@@ -157,12 +158,21 @@ def build(cfg):
         report.append({"attribute_id": attribute_id,
                        "columns": sorted(header[c] for c in group),
                        "evidence": sorted(evidence, key=lambda e: -e["agreement"])})
-    return mapping, report, scores, header, settings
+    return mapping, report, scores, header, settings, cells
 
 
-def main():
-    cfg = load_config()
-    mapping, report, scores, header, settings = build(cfg)
+def boolean_attributes(mapping, cells, header):
+    seen = collections.defaultdict(set)
+    for column, rows in cells.items():
+        seen[mapping.get(header[column], header[column])].update(
+            v for values in rows.values() for v in values)
+    return sorted(a for a, values in seen.items() if values and values <= BOOL_SET)
+
+
+def main(family=None):
+    cfg = load_config(family)
+    print("family %s" % cfg["family_name"])
+    mapping, report, scores, header, settings, cells = build(cfg)
     # The catalog's own brand column and the brand attribute are one thing; without this
     # a resolved brand can never match a catalog brand value.
     for column in cfg["brand"].get("catalog_columns", ()):
@@ -172,10 +182,16 @@ def main():
                 "%r is clustered with other columns as %s; overriding it to %s would "
                 "split that family" % (column, existing, cfg["brand"]["attribute"]))
         mapping[column] = cfg["brand"]["attribute"]
-    (ROOT / cfg["dictionary_path"]).write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n")
-    (ROOT / settings["report_path"]).write_text(
+    out = derived_path(cfg, cfg["dictionary_path"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n")
+    derived_path(cfg, settings["report_path"]).write_text(
         json.dumps({"threshold": settings["merge_threshold"], "clusters": report},
                    indent=2) + "\n")
+    booleans = boolean_attributes(mapping, cells, header)
+    derived_path(cfg, settings["boolean_path"]).write_text(
+        json.dumps(booleans, indent=2) + "\n")
+    print("%d yes/no attributes: %s" % (len(booleans), ", ".join(booleans)))
     print("%d columns merged into %d canonical attributes (threshold %.2f)"
           % (len(mapping), len(report), settings["merge_threshold"]))
     for cluster_report in sorted(report, key=lambda r: -len(r["columns"])):
@@ -194,4 +210,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    for name in cli_family(sys.argv[1:])[0]:
+        main(name)

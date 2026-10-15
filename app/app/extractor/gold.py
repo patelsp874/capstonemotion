@@ -1,9 +1,11 @@
 """Load the annotated query set. Schema lives in config.json, never here."""
 import openpyxl
 
-from .train import ROOT, load_config
+from .train import ROOT, derived_path, load_config
 
-NER_DIR = ROOT / "derived" / "ner"
+
+def ner_dir(cfg):
+    return derived_path(cfg, "ner")
 
 
 def load_gold(cfg=None):
@@ -21,6 +23,9 @@ def load_gold(cfg=None):
     Queries with no span at all are kept as negatives -- they teach abstention.
     """
     cfg = cfg or load_config()
+    if "gold" not in cfg:
+        raise SystemExit("no annotated queries are configured for the %s family"
+                         % cfg["family_name"])
     gold = cfg["gold"]
     col = gold["columns"]
     book = openpyxl.load_workbook((ROOT / gold["path"]).resolve(),
@@ -77,7 +82,9 @@ def load_gold(cfg=None):
 
 
 if __name__ == "__main__":
-    data, labels = load_gold()
+    import sys
+    from .train import cli_family
+    data, labels = load_gold(load_config(cli_family(sys.argv[1:])[0][0]))
     print("labels (%d): %s" % (len(labels), ", ".join(labels)))
     for split, items in sorted(data.items()):
         spans = sum(len(s) for _, s in items)

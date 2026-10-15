@@ -1,31 +1,6 @@
 {
-  "data_path": "../GloveData/General Purpose Gloves 8-28-26.xlsx",
-  "sheets": [
-    {
-      "name": "Sheet1",
-      "header_row": 1
-    }
-  ],
-  "id_column": "PIM ID",
-  "text_columns": [
-    "(aa)_Web Product Description",
-    "Additional Details",
-    "Features"
-  ],
-  "ignored_columns": [
-    "Motion Item Number",
-    "Manufacturer Part Number",
-    "UPC_NO",
-    "Spec Sheet",
-    "Technical Data Sheet",
-    "Comfort Features",
-    "Minimum Order Quantity",
-    "Package Quantity",
-    "Sold As",
-    "Includes",
-    "Vending Pack",
-    "Weight"
-  ],
+  "derived_dir": "derived/{family}",
+  "dictionary_path": "attribute_dictionary.json",
   "null_values": [
     "",
     "N/A",
@@ -49,70 +24,22 @@
   "fuzzy_min_length": 4,
   "fuzzy_max_edits": 2,
   "fuzzy_max_attempts": 24,
+  "fuzzy_numbers": true,
   "accept_threshold": 0.7,
   "review_threshold": 0.35,
   "top_k": 3,
-  "dictionary_path": "attribute_dictionary.json",
-  "gold": {
-    "path": "../GloveData/annotation_workbook_2024_completed.xlsx",
-    "sheet": "Span Annotations",
-    "columns": {
-      "query_id": "query_id",
-      "query": "query",
-      "label": "correct_attribute",
-      "text": "matched_text",
-      "start": "start_char",
-      "end": "end_char",
-      "include": "include_for_training",
-      "token_type": "token_type",
-      "split": "split"
-    },
-    "include_value": "YES",
-    "none_label": "NONE",
-    "unknown_token_type": "UNKNOWN",
-    "train_split": "train",
-    "dev_split": "development_silver",
-    "min_label_count": 10,
-    "base_model": "distilbert-base-uncased",
-    "epochs": 8,
-    "batch_size": 16,
-    "learning_rate": 5e-05,
-    "seed": 20240914,
-    "max_query_tokens": 64
-  },
-  "search_log": {
-    "path": "../GloveData/glove_atc_2025-1.json",
-    "query_field": "query_string_text",
-    "result_url_field": "result_url",
-    "sku_pattern": "/sku/(\\w+)",
-    "sku_column": "Motion Item Number",
-    "filter_prefix": "query_attributes.",
-    "filter_suffix": "_filters"
-  },
   "synonyms": {
     "holdout_pct": 30,
     "min_count": 10,
     "min_pmi": 2.0
-  },
-  "brand": {
-    "enabled": true,
-    "attribute": "Brand",
-    "path": "derived/brands.json",
-    "value_column": "normalized_value",
-    "log_facet": "MANUFACTURER_NAME",
-    "log_value_prefix": "attributes.",
-    "token_type": "BRAND",
-    "surface_fallback": true,
-    "catalog_columns": [
-      "Branding"
-    ]
   },
   "dictionary": {
     "merge_threshold": 0.6,
     "min_shared_rows": 20,
     "min_distinct_values": 5,
     "min_filled_rows": 50,
-    "report_path": "dictionary_report.json"
+    "report_path": "dictionary_report.json",
+    "boolean_path": "boolean_attributes.json"
   },
   "scoring": {
     "cue_word_boost": 1.6,
@@ -120,6 +47,8 @@
     "shared_unit_owner_boost": 1.4,
     "in_range_boost": 1.3,
     "out_of_range_penalty": 0.3,
+    "unit_mismatch_penalty": 0.3,
+    "measurement_tolerance": 0.005,
     "confidence_floor": 0.5,
     "confidence_span": 0.45,
     "confidence_ceiling": 0.95,
@@ -140,6 +69,13 @@
     "edit_budget_beyond": 3
   },
   "cue_words_per_attribute": 8,
+  "cue_sides": [
+    "before"
+  ],
+  "cue_window": null,
+  "measure_matching": true,
+  "header_cues": true,
+  "header_cue_window": 3,
   "language": {
     "negators": [
       "anti",
@@ -172,6 +108,7 @@
       "most",
       "or",
       "over",
+      "plus",
       "smaller",
       "than",
       "to",
@@ -200,6 +137,7 @@
       "no",
       "yes"
     ],
+    "boolean_true": "Yes",
     "unit_spellings": {
       "\"": "in",
       "c": "c",
@@ -213,31 +151,304 @@
       "inch": "in",
       "inches": "in",
       "kg": "kg",
+      "kgf": "kgf",
+      "kn": "kn",
       "lb": "lb",
+      "lbf": "lbf",
       "lbs": "lb",
       "m": "m",
       "mil": "mil",
       "mils": "mil",
       "mm": "mm",
+      "newton": "n",
+      "newtons": "n",
       "ounce": "oz",
       "ounces": "oz",
       "oz": "oz",
-      "psi": "psi"
+      "psi": "psi",
+      "rpm": "rpm",
+      "°c": "c",
+      "°f": "f",
+      "ºc": "c",
+      "ºf": "f"
+    },
+    "unit_bases": {
+      "mil": [
+        "mil",
+        1.0
+      ],
+      "in": [
+        "mm",
+        25.4
+      ],
+      "ft": [
+        "mm",
+        304.8
+      ],
+      "mm": [
+        "mm",
+        1.0
+      ],
+      "cm": [
+        "mm",
+        10.0
+      ],
+      "m": [
+        "mm",
+        1000.0
+      ],
+      "oz": [
+        "g",
+        28.3495
+      ],
+      "lb": [
+        "g",
+        453.592
+      ],
+      "g": [
+        "g",
+        1.0
+      ],
+      "kg": [
+        "g",
+        1000.0
+      ],
+      "ga": [
+        "ga",
+        1.0
+      ],
+      "psi": [
+        "psi",
+        1.0
+      ],
+      "f": [
+        "c",
+        0.5555555555555556,
+        -17.77777777777778
+      ],
+      "c": [
+        "c",
+        1.0
+      ],
+      "n": [
+        "n",
+        1.0
+      ],
+      "kn": [
+        "n",
+        1000.0
+      ],
+      "lbf": [
+        "n",
+        4.44822
+      ],
+      "kgf": [
+        "n",
+        9.80665
+      ],
+      "rpm": [
+        "rpm",
+        1.0
+      ],
+      "°": [
+        "°",
+        1.0
+      ]
     }
   },
-  "families": [
-    {
-      "name": "gloves",
-      "path": "../GloveData/General Purpose Gloves 8-28-26.xlsx"
-    }
-  ],
+  "brand": {
+    "enabled": true,
+    "attribute": "Brand",
+    "value_column": "normalized_value",
+    "token_type": "BRAND",
+    "surface_fallback": true,
+    "vocabulary_pass": true,
+    "exclude_names": [],
+    "file": "brands.json"
+  },
   "family": {
     "min_document_frequency": 3,
     "min_confidence": 0.6,
     "min_margin": 0.02,
-    "active": "gloves",
     "profile_path": "derived/families.json",
     "min_evidence": 0.05,
-    "word_floor": 0.1
+    "word_floor": 0.1,
+    "secondary_min_share": 0.2,
+    "local_window": 2,
+    "determined_min_share": 0.8,
+    "default": "gloves"
+  },
+  "taxonomy": {
+    "source": "../TaxonomyData/Motion Web Tax 10-5-26.xlsx",
+    "path_column": "Path",
+    "profile_path": "derived/taxonomy.json",
+    "head_min_share": 0.6,
+    "descend_min_share": 0.75,
+    "max_alternatives": 5
+  },
+  "families": {
+    "gloves": {
+      "taxonomy_node": "Safety>Personal Protection Equipment>Hand Protection>General Purpose Gloves",
+      "data_path": "../GloveData/General Purpose Gloves 8-28-26.xlsx",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "header_row": 1
+        }
+      ],
+      "id_column": "PIM ID",
+      "text_columns": [
+        "(aa)_Web Product Description",
+        "Additional Details",
+        "Features"
+      ],
+      "ignored_columns": [
+        "Motion Item Number",
+        "Manufacturer Part Number",
+        "UPC_NO",
+        "Spec Sheet",
+        "Technical Data Sheet",
+        "Comfort Features",
+        "Minimum Order Quantity",
+        "Package Quantity",
+        "Sold As",
+        "Includes",
+        "Vending Pack",
+        "Weight"
+      ],
+      "value_rules": {
+        "path": "../RulesData/Glove and Ball Bearing Rules.xlsx",
+        "sheets": [
+          {
+            "name": "Glove Size",
+            "shape": "value_map",
+            "attribute": "Glove Size"
+          }
+        ]
+      },
+      "gold": {
+        "path": "../GloveData/annotation_workbook_2024_completed.xlsx",
+        "sheet": "Span Annotations",
+        "columns": {
+          "query_id": "query_id",
+          "query": "query",
+          "label": "correct_attribute",
+          "text": "matched_text",
+          "start": "start_char",
+          "end": "end_char",
+          "include": "include_for_training",
+          "token_type": "token_type",
+          "split": "split"
+        },
+        "include_value": "YES",
+        "none_label": "NONE",
+        "unknown_token_type": "UNKNOWN",
+        "train_split": "train",
+        "dev_split": "development_silver",
+        "min_label_count": 10,
+        "base_model": "distilbert-base-uncased",
+        "epochs": 8,
+        "batch_size": 16,
+        "learning_rate": 5e-05,
+        "seed": 20240914,
+        "max_query_tokens": 64
+      },
+      "search_log": {
+        "path": "../GloveData/glove_atc_2025-1.json",
+        "query_field": "query_string_text",
+        "result_url_field": "result_url",
+        "sku_pattern": "/sku/(\\w+)",
+        "sku_column": "Motion Item Number",
+        "filter_prefix": "query_attributes.",
+        "filter_suffix": "_filters"
+      },
+      "brand": {
+        "log_facet": "MANUFACTURER_NAME",
+        "log_value_prefix": "attributes.",
+        "catalog_columns": [
+          "Branding"
+        ],
+        "catalog_vocabulary": false,
+        "vocabulary_pass": false
+      },
+      "measure_matching": false,
+      "header_cues": false
+    },
+    "bearings": {
+      "taxonomy_node": "Bearings>Ball Bearings",
+      "data_path": "../BearingData/Ball Bearings 9-16-26.xlsx",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "header_row": 1
+        }
+      ],
+      "id_column": "PIM ID",
+      "text_columns": [
+        "(aa)_Web Product Description",
+        "Long Description",
+        "Description",
+        "Additional Details",
+        "Applications"
+      ],
+      "cue_sides": [
+        "after"
+      ],
+      "cue_window": 1,
+      "fuzzy_numbers": false,
+      "scoring": {
+        "cue_word_boost": 5.0
+      },
+      "ignored_columns": [
+        "Motion Item Number",
+        "Manufacturer Part Number",
+        "Manufacturer Catalog Number",
+        "Manufacturer Upc Number",
+        "UPC_NO",
+        "CAD Drawing",
+        "Image Name",
+        "Manufacturer Catalog",
+        "Manufacturer Product Page",
+        "Technical Data Sheet",
+        "Prop 65 Statement",
+        "Harmonization Code",
+        "ECCN",
+        "Country of Origin",
+        "Package Qty",
+        "Made to Order",
+        "Weight",
+        "Thrust Application Warning"
+      ],
+      "value_rules": {
+        "path": "../RulesData/Glove and Ball Bearing Rules.xlsx",
+        "sheets": [
+          {
+            "name": "Ball Bearing Rules",
+            "shape": "allowed_values"
+          }
+        ]
+      },
+      "designations": {
+        "column": "Manufacturer Part Number",
+        "max_distinct_values": 100,
+        "min_count": 20,
+        "min_purity": 0.85,
+        "min_lift": 2.0,
+        "min_coverage": 0.5,
+        "exclude_attributes": [
+          "Brand"
+        ]
+      },
+      "brand": {
+        "catalog_columns": [
+          "Manufacturer"
+        ],
+        "catalog_vocabulary": true,
+        "exclude_names": [
+          "MADE IN USA",
+          "SNR BEARINGS (DO NOT USE)"
+        ]
+      }
+    }
   }
 }
