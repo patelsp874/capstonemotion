@@ -95,6 +95,8 @@ def main(argv):
         index = argv.index("--sha256")
         sha = argv[index + 1]
         argv = argv[:index] + argv[index + 2:]
+    if not argv:
+        raise SystemExit(__doc__)
     install(argv[0], sha, ner_dir(load_config(family)))
 
     from . import extract_ner

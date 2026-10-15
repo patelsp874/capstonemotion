@@ -14,7 +14,8 @@ from . import family as family_module
 from . import rules
 from . import taxonomy as taxonomy_module
 from . import value_rules
-from .train import artifact_path, canon, cli_family, family_names, load_config
+from .train import (artifact_path, canon, cli_family, derived_path, family_names,
+                    load_config)
 
 _brand_enabled = load_config()["brand"]["enabled"]
 
@@ -54,6 +55,8 @@ class Engine:
         self.brand_role = self.cfg["brand"]["token_type"]
         self.brand_attribute = self.cfg["brand"]["attribute"]
         self.values = value_rules.Normalizer(value_rules.load(self.cfg))
+        booleans = derived_path(self.cfg, self.cfg["dictionary"]["boolean_path"])
+        self.booleans = set(json.loads(booleans.read_text())) if booleans.exists() else set()
         self.designations = self._usable_designations()
         self.brand_width = max((len(s.split()) for s in self.brand_vocabulary), default=0)
 
@@ -165,9 +168,20 @@ class Engine:
                                self._status(confidence, uncatalogued=not from_vocabulary),
                                "brand", attested=from_vocabulary)
 
+    def _catalog_attribute(self, key):
+        entry = self.rules.forms.get(key)
+        if not entry:
+            return None
+        known = {a: c for a, c in entry["attrs"].items() if a in self.attribute_labels}
+        if not known:
+            return None
+        attribute = max(known, key=lambda a: (known[a], a))
+        return attribute, entry["display"], known[attribute]
+
     def _attribute_assertion(self, span, text, attribute, confidence):
         key, value, count, repaired = self._catalog_entry(text, attribute)
         evidence = ["model predicted %s (confidence %.2f)" % (attribute, confidence)]
+        overruled = False
         if count:
             evidence.append("'%s' under %s in %s train rows"
                             % (key, attribute, format(count, ",")))
@@ -175,16 +189,27 @@ class Engine:
                 evidence.insert(1, "fuzzy match: query '%s' read as '%s'" % (text, key))
         else:
             learned = self.synonyms.get("%s|%s" % (canon(text), attribute))
+            moved = None
             if learned:
                 value = learned
                 evidence.append("search log: shoppers who searched '%s' bought products "
                                 "whose %s is '%s'" % (text, attribute, learned))
+            elif attribute in self.booleans:
+                value = self.cfg["language"]["boolean_true"]
+                evidence.append("%s is a yes/no attribute in the catalog; naming it "
+                                "asserts '%s'" % (attribute, value))
             else:
+                moved = self._catalog_attribute(key)
+            if moved:
+                evidence.append("'%s' is never %s in the catalog; it is %s in %s train rows"
+                                % (key, attribute, moved[0], format(moved[2], ",")))
+                attribute, value, overruled = moved[0], moved[1], True
+            elif value is None:
                 evidence.append("value not in the catalog under %s" % attribute)
         return self._assertion(span, self.rules.dict.get(attribute, attribute),
                                value if value is not None else span.text, confidence,
                                evidence,
-                               self._status(confidence, repaired=repaired,
+                               self._status(confidence, repaired=repaired or overruled,
                                             uncatalogued=value is None),
                                "model", key=key,
                                attested=value is not None and not repaired)
@@ -428,8 +453,13 @@ def _settle(result, decision, mentions):
                       category=category)
         family.setdefault("evidence", []).append("main product undefined: " + reason)
     else:
-        family.update(status="defined",
-                      taxonomy=taxonomy_module.family_node(family["name"]))
+        node = taxonomy_module.family_node(family["name"])
+        narrower = [m for m in mentions
+                    if m["families"].get(family["name"]) in ("sibling", "narrower")]
+        named_path = max(narrower, key=lambda m: len(m["path"]))["path"] if narrower else None
+        family.update(status="defined", taxonomy=named_path or node)
+        if named_path:
+            family["read_with"] = node
     family.pop("in_family", None)
     result["taxonomy"] = mentions
     return result
@@ -464,12 +494,11 @@ def _triggered(query, readings, mentions, shares):
     for name, reading in readings.items():
         others = [a for n, r in readings.items() if n != name for a in _usable(r)]
         foreign = set().union(*[units[n] for n in readings if n != name])
-        nouns = [m for m in mentions if not m["families"]]
         own = [a for a in _usable(reading)
-               if (a.get("attested", True) or not any(_overlaps(a, m) for m in nouns))
+               if a["candidates"][0].get("unit") in units[name] - foreign
+               or a.get("attested", True)
                and (not any(_overlaps(a, o) for o in others)
-               or a["candidates"][0].get("unit") in units[name] - foreign
-               or _local_shares(query, a["span"], shares).get(name, 0.0) >= floor)]
+                    or _local_shares(query, a["span"], shares).get(name, 0.0) >= floor)]
         if name in mentioned:
             found[name] = "mentioned"
         elif own:

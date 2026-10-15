@@ -158,13 +158,21 @@ def build(cfg):
         report.append({"attribute_id": attribute_id,
                        "columns": sorted(header[c] for c in group),
                        "evidence": sorted(evidence, key=lambda e: -e["agreement"])})
-    return mapping, report, scores, header, settings
+    return mapping, report, scores, header, settings, cells
+
+
+def boolean_attributes(mapping, cells, header):
+    seen = collections.defaultdict(set)
+    for column, rows in cells.items():
+        seen[mapping.get(header[column], header[column])].update(
+            v for values in rows.values() for v in values)
+    return sorted(a for a, values in seen.items() if values and values <= BOOL_SET)
 
 
 def main(family=None):
     cfg = load_config(family)
     print("family %s" % cfg["family_name"])
-    mapping, report, scores, header, settings = build(cfg)
+    mapping, report, scores, header, settings, cells = build(cfg)
     # The catalog's own brand column and the brand attribute are one thing; without this
     # a resolved brand can never match a catalog brand value.
     for column in cfg["brand"].get("catalog_columns", ()):
@@ -180,6 +188,10 @@ def main(family=None):
     derived_path(cfg, settings["report_path"]).write_text(
         json.dumps({"threshold": settings["merge_threshold"], "clusters": report},
                    indent=2) + "\n")
+    booleans = boolean_attributes(mapping, cells, header)
+    derived_path(cfg, settings["boolean_path"]).write_text(
+        json.dumps(booleans, indent=2) + "\n")
+    print("%d yes/no attributes: %s" % (len(booleans), ", ".join(booleans)))
     print("%d columns merged into %d canonical attributes (threshold %.2f)"
           % (len(mapping), len(report), settings["merge_threshold"]))
     for cluster_report in sorted(report, key=lambda r: -len(r["columns"])):

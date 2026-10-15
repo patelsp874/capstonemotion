@@ -319,6 +319,7 @@
     }
     if (fam.taxonomy && fam.taxonomy.length) {
       line.append(el("br"), "Category: ", el("span", "crumbs", fam.taxonomy.join(" \u203A ")));
+      if (fam.read_with) line.append(" \u00B7 read with the " + fam.read_with[fam.read_with.length - 1] + " catalog");
       var cat = fam.category;
       if (cat && !cat.confident) {
         line.append(" (" + Math.round(cat.share * 100) + "% of the categories \u201C" + cat.text +

@@ -113,7 +113,7 @@ def test_nearby_words_decide_which_product_owns_a_value():
 
 
 def test_a_query_naming_no_product_and_tied_is_undefined():
-    family = extract("100 c")["family"]
+    family = extract("12 in")["family"]
     assert family["name"] is None and family["status"] == "undefined"
 
 
@@ -127,7 +127,7 @@ def test_a_tie_goes_to_the_product_the_query_names():
     assert family["name"] == "gloves" and family["status"] == "defined"
 
 
-@pytest.mark.parametrize("query", ["6205", "100 c"])
+@pytest.mark.parametrize("query", ["6205", "12 in"])
 def test_the_main_product_is_undefined_when_it_cannot_be_nailed(query):
     family = extract(query)["family"]
     assert family["name"] is None and family["status"] == "undefined"
@@ -257,3 +257,37 @@ def test_attributes_of_a_product_the_query_does_not_name_are_rejected():
     assert result["assertions"]
     assert all(a["status"] == "rejected" for a in result["assertions"]
                if a["family"] == "gloves")
+
+
+@pytest.mark.parametrize("query, named", [
+    ("mounted bearing", "Mounted Bearings"),
+    ("cut resistant gloves size 9", "Cut Resistant Gloves"),
+])
+def test_a_nearby_category_is_reported_as_named_and_read_with_its_catalog(query, named):
+    family = extract(query)["family"]
+    assert family["taxonomy"][-1] == named and family["read_with"]
+
+
+@pytest.mark.parametrize("query", ["the", "x", "c"])
+def test_an_unbacked_model_guess_does_not_switch_a_product_on(query):
+    assert extract(query)["family"]["status"] == "undefined"
+
+
+@pytest.mark.parametrize("query, op", [("insulated gloves", "eq"),
+                                       ("non insulated gloves", "ne")])
+def test_naming_a_yes_no_attribute_asserts_its_true_value(query, op):
+    [insulated] = [a for a in extract(query)["assertions"] if a["text"] == "insulated"]
+    assert insulated["candidates"][0]["attribute"] == "Insulated"
+    assert insulated["candidates"][0]["value"] == "Yes" and insulated["op"] == op
+
+
+def test_the_catalog_overrules_an_attribute_it_never_writes_the_value_under():
+    [code] = [a for a in extract("A1 cut gloves")["assertions"] if a["text"] == "A1"]
+    assert code["candidates"][0]["attribute"] == "ATTR_CUT"
+    assert code["status"] == "needs_review"
+
+
+def test_a_measurement_is_not_overruled_by_its_bare_number():
+    [thickness] = [a for a in extract("nitrile gloves 5 mil")["assertions"]
+                   if a["text"] == "5 mil"]
+    assert thickness["candidates"][0]["attribute"] == "Thickness"

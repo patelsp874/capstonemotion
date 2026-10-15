@@ -38,7 +38,8 @@
     "min_shared_rows": 20,
     "min_distinct_values": 5,
     "min_filled_rows": 50,
-    "report_path": "dictionary_report.json"
+    "report_path": "dictionary_report.json",
+    "boolean_path": "boolean_attributes.json"
   },
   "scoring": {
     "cue_word_boost": 1.6,
@@ -136,6 +137,7 @@
       "no",
       "yes"
     ],
+    "boolean_true": "Yes",
     "unit_spellings": {
       "\"": "in",
       "c": "c",

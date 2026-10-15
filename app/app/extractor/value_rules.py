@@ -107,7 +107,8 @@ def _key(text):
 if __name__ == "__main__":
     families, args = cli_family(sys.argv[1:])
     if args[:1] != ["build"]:
-        raise SystemExit(__doc__)
+        raise SystemExit("usage: python -m app.extractor.value_rules build "
+                         "[--family NAME | --all]")
     for name in families:
         rules = build(load_config(name))
         print("%-10s %d mapped attribute(s), %d restricted attribute(s)"
