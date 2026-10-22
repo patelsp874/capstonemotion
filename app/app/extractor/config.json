@@ -266,6 +266,10 @@
     "exclude_names": [],
     "file": "brands.json"
   },
+  "model": {
+    "after_trigger": false,
+    "defer_to_catalog": false
+  },
   "family": {
     "min_document_frequency": 3,
     "min_confidence": 0.6,
@@ -444,10 +448,82 @@
           "Manufacturer"
         ],
         "catalog_vocabulary": true,
+        "surface_fallback": false,
         "exclude_names": [
           "MADE IN USA",
           "SNR BEARINGS (DO NOT USE)"
         ]
+      },
+      "model": {
+        "after_trigger": true,
+        "defer_to_catalog": true
+      },
+      "gold": {
+        "path": "../BearingData/derived_span_annotations.xlsx",
+        "sheet": "Span Annotations",
+        "columns": {
+          "query_id": "query_id",
+          "query": "query",
+          "label": "correct_attribute",
+          "text": "matched_text",
+          "start": "start_char",
+          "end": "end_char",
+          "include": "include_for_training",
+          "token_type": "token_type",
+          "split": "split"
+        },
+        "include_value": "YES",
+        "none_label": "NONE",
+        "unknown_token_type": "UNKNOWN",
+        "train_split": "train",
+        "dev_split": "development",
+        "min_label_count": 10,
+        "base_model": "distilbert-base-uncased",
+        "epochs": 8,
+        "batch_size": 16,
+        "learning_rate": 5e-05,
+        "seed": 20240914,
+        "max_query_tokens": 64,
+        "source": {
+          "path": "../BearingData/ball_bearings_annotated_Q00001-Q00300.xlsx",
+          "queries_sheet": "Queries",
+          "spans_sheet": "Spans",
+          "query_columns": {
+            "query_id": "query_id",
+            "query": "query"
+          },
+          "query_gates": {
+            "category_check": "category_check",
+            "use_for_training": "use_for_training",
+            "annotation_complete": "annotation_complete"
+          },
+          "query_gate_values": {
+            "category_check": "YES",
+            "use_for_training": "YES",
+            "annotation_complete": "YES"
+          },
+          "span_columns": {
+            "query_id": "query_id",
+            "token_index": "token_index",
+            "action": "action",
+            "role": "role",
+            "attribute": "attribute",
+            "normalized_value": "normalized_value",
+            "start": "start_char",
+            "end": "end_char",
+            "custom_start": "custom_start_char",
+            "custom_end": "custom_end_char"
+          },
+          "actions": {
+            "label": "LABEL",
+            "continue": "CONTINUE",
+            "covered": "COVERED",
+            "unsure": "UNSURE"
+          },
+          "attribute_role": "ATTRIBUTE",
+          "fallback_role": "OTHER",
+          "dev_pct": 20
+        }
       }
     }
   }

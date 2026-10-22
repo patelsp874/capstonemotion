@@ -134,13 +134,14 @@ def build(cfg=None):
     """{surface form: canonical brand}. Earlier sources win; later ones fill gaps."""
     cfg = cfg or load_config()
     vocabulary = {}
+    catalog = _catalog_names(cfg)
     annotations, raw_surfaces = _annotation_pairs(cfg)
     for source in (annotations, _log_manufacturers(cfg)):
         for surface, canonical in source.items():
-            vocabulary.setdefault(surface, canonical)
+            vocabulary.setdefault(surface, catalog.get(norm(canonical), canonical))
     for surface, canonical in _abbreviations(dict(vocabulary), raw_surfaces).items():
         vocabulary.setdefault(surface, canonical)
-    for surface, canonical in _catalog_names(cfg).items():
+    for surface, canonical in catalog.items():
         vocabulary.setdefault(surface, canonical)
     return vocabulary
 
