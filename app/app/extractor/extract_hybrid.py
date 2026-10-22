@@ -54,6 +54,7 @@ class Engine:
         self.brand_vocabulary = brand_module.load(self.cfg)
         self.brand_role = self.cfg["brand"]["token_type"]
         self.brand_attribute = self.cfg["brand"]["attribute"]
+        self.defer_to_catalog = self.cfg["model"]["defer_to_catalog"]
         self.values = value_rules.Normalizer(value_rules.load(self.cfg))
         booleans = derived_path(self.cfg, self.cfg["dictionary"]["boolean_path"])
         self.booleans = set(json.loads(booleans.read_text())) if booleans.exists() else set()
@@ -149,12 +150,6 @@ class Engine:
                 "candidates": [candidate], "attested": attested}
 
     def _brand_assertion(self, span, confidence):
-        """None when the span is better handled elsewhere, or is not resolvable at all.
-
-        A word the catalog can still reach is not an unknown brand: 'jeresey' is a misspelled
-        knit material, and asserting it verbatim was the largest single error on both years
-        of the search log.
-        """
         fallback = (self.cfg["brand"]["surface_fallback"]
                     and not self._reaches_the_catalog(span.text))
         name, how = brand_module.resolve(self.brand_vocabulary, span.text, fallback)
@@ -178,7 +173,7 @@ class Engine:
         attribute = max(known, key=lambda a: (known[a], a))
         return attribute, entry["display"], known[attribute]
 
-    def _attribute_assertion(self, span, text, attribute, confidence):
+    def _attribute_assertion(self, span, text, attribute, confidence, require_catalog=False):
         key, value, count, repaired = self._catalog_entry(text, attribute)
         evidence = ["model predicted %s (confidence %.2f)" % (attribute, confidence)]
         overruled = False
@@ -205,6 +200,8 @@ class Engine:
                                 % (key, attribute, moved[0], format(moved[2], ",")))
                 attribute, value, overruled = moved[0], moved[1], True
             elif value is None:
+                if require_catalog:
+                    return None
                 evidence.append("value not in the catalog under %s" % attribute)
         return self._assertion(span, self.rules.dict.get(attribute, attribute),
                                value if value is not None else span.text, confidence,
@@ -214,19 +211,54 @@ class Engine:
                                "model", key=key,
                                attested=value is not None and not repaired)
 
-    def _model_pass(self, doc, query, taken):
-        assertions, roles = [], []
+    def _steer(self, reading, attribute, confidence):
+        candidates = reading["candidates"]
+        note = "model reads this as %s (confidence %.2f)" % (attribute, confidence)
+        chosen = next((c for c in candidates if c["attribute"] == attribute), None)
+        if chosen is None:
+            key, value, count, repaired = self._catalog_entry(reading["text"], attribute)
+            if not count or repaired:
+                return
+            chosen = {"attribute": attribute, "value": value, "confidence": confidence,
+                      "evidence": ["'%s' under %s in %s train rows"
+                                   % (key, attribute, format(count, ","))]}
+            quantity = rules.quantity_of(key)
+            if quantity and quantity[2]:
+                chosen.update(self.rules.quantity_fields(attribute, quantity))
+        if chosen is candidates[0]:
+            return
+        chosen = dict(chosen, evidence=list(chosen["evidence"]) + [note])
+        rest = [c for c in candidates if c["attribute"] != attribute]
+        reading["candidates"] = ([chosen] + rest)[: self.cfg["top_k"]]
+
+    def _model_pass(self, doc, query, taken, rule_assertions=()):
+        assertions, roles, votes = [], [], {}
         for prediction in model.predict(query, self.family):
             span = doc.char_span(*prediction["span"], alignment_mode="expand")
             if span is None or _skip(span, taken):
                 continue
             confidence = prediction["confidence"]
             attribute = self.rules.dict.get(prediction["attribute"], prediction["attribute"])
+            is_brand = _brand_enabled and attribute == self.brand_role
+
+            if self.defer_to_catalog:
+                covered = [r for r in rule_assertions if _overlaps(prediction, r)
+                           and not (is_brand and r["candidates"][0]["attribute"]
+                                    == self.brand_attribute)]
+                if covered:
+                    if len(covered) == 1 and attribute in self.attribute_labels:
+                        best = votes.get(id(covered[0]))
+                        if best is None or confidence > best[1]:
+                            votes[id(covered[0])] = (covered[0], confidence, attribute)
+                    continue
 
             if attribute in self.attribute_labels:
-                assertions.append(self._attribute_assertion(span, prediction["text"],
-                                                            attribute, confidence))
-            elif _brand_enabled and attribute == self.brand_role:
+                assertion = self._attribute_assertion(span, prediction["text"], attribute,
+                                                      confidence, self.defer_to_catalog)
+                if assertion is None:
+                    continue
+                assertions.append(assertion)
+            elif is_brand:
                 brand = self._brand_assertion(span, confidence)
                 if brand is None:
                     continue
@@ -234,7 +266,11 @@ class Engine:
             else:
                 roles.append({"span": [span.start_char, span.end_char], "text": span.text,
                               "role": attribute, "confidence": confidence})
+                if self.defer_to_catalog:
+                    continue
             taken.update(range(span.start, span.end))
+        for reading, confidence, attribute in votes.values():
+            self._steer(reading, attribute, confidence)
         return assertions, roles
 
     def _vocabulary_brand_pass(self, doc, taken):
@@ -331,25 +367,32 @@ class Engine:
             operator = rules._op_for(doc, doc[start:end])
             assertion["op"] = "ne" if operator == "eq" and start in negated else operator
 
-    def extract(self, query):
+    def extract(self, query, use_model=True):
         doc = rules.NLP(query)
         self.rules._repair_unit_norms(doc)
         taken = set()
 
-        has_model = model.available(self.family)
+        has_model = use_model and model.available(self.family)
         designations = self._designation_pass(doc, query, taken)
-        assertions, roles = self._model_pass(doc, query, taken)
+        rule_assertions = self.rules.extract(query)["assertions"]
+        assertions, roles = self._model_pass(doc, query, taken, rule_assertions) \
+            if has_model else ([], [])
         assertions = designations + assertions
-        if _brand_enabled and not has_model and self.cfg["brand"]["vocabulary_pass"]:
+        if _brand_enabled and (not has_model or self.defer_to_catalog) \
+                and self.cfg["brand"]["vocabulary_pass"]:
             assertions += self._vocabulary_brand_pass(doc, taken)
-        assertions += self._catalog_pass(doc, self.rules.extract(query)["assertions"],
-                                         taken)
+        assertions += self._catalog_pass(doc, rule_assertions, taken)
         assertions += self._allowed_pass(doc, taken)
         assertions.sort(key=lambda a: a["span"])
 
         self._apply_operators(doc, assertions)
         self._apply_value_rules(assertions)
 
+        if self.defer_to_catalog:
+            roles = [r for r in roles if not any(_overlaps(r, a) for a in assertions)]
+            for role in roles:
+                span = doc.char_span(*role["span"], alignment_mode="expand")
+                taken.update(range(span.start, span.end))
         roles.sort(key=lambda role: role["span"])
         return {"query": query, "engine": "hybrid" if has_model else "rules",
                 "assertions": assertions, "roles": roles,
@@ -613,7 +656,9 @@ def extract(query, family=None):
         raise RuntimeError("no product family is trained; run python -m app.extractor.train")
     decision = _classify(query)
     mentions = _mentions(query, trained)
-    readings = _plausible({n: engine(n).extract(query) for n in trained})
+    late = {n for n in trained if load_config(n)["model"]["after_trigger"]}
+    raw = {n: engine(n).extract(query, use_model=n not in late) for n in trained}
+    readings = _plausible(raw)
     claimed = [a for r in readings.values() for a in _usable(r) if a.get("attested", True)]
     mentions = [m for m in mentions
                 if m["families"] or not any(a["span"][0] <= m["span"][0]
@@ -622,6 +667,9 @@ def extract(query, family=None):
     names = [n for n in trained if n in triggers]
     if not names:
         return _untriggered(query, readings, decision, mentions)
+    if late & set(names):
+        raw.update({n: engine(n).extract(query) for n in late & set(names)})
+        readings = _plausible(raw)
     if len(names) == 1:
         name = names[0]
         result = _tagged(readings[name], name)
