@@ -192,8 +192,8 @@ class Engine:
                                self._status(confidence),
                                "brand", attested=from_vocabulary, signals=signals)
 
-    def _catalog_attribute(self, key):
-        entry = self.rules.forms.get(key)
+    def _catalog_attribute(self, key, span):
+        entry = self.rules.named_entry(self.rules.forms.get(key), key, span.doc, span)
         if not entry:
             return None
         known = {a: c for a, c in entry["attrs"].items() if a in self.attribute_labels}
@@ -201,6 +201,11 @@ class Engine:
             return None
         attribute = max(known, key=lambda a: (known[a], a))
         return attribute, entry["display"], known[attribute]
+
+    def _writes_this_unit(self, attribute, key):
+        quantity = rules.quantity_of(key)
+        return bool(quantity and quantity[2]
+                    and attribute in self.rules.dimension_owners.get(quantity[1], ()))
 
     def _attribute_assertion(self, span, text, attribute, prediction, units,
                              require_catalog=False):
@@ -224,6 +229,10 @@ class Engine:
                                         "needs_review", "reviewed_model", key=key, attested=False)
             assertion["candidates"][0]["reviewed_value_options"] = values
             return assertion
+        quantity = rules.quantity_of(key)
+        if (quantity and quantity[2] and attribute in self.rules.model["attributes"]
+                and attribute not in self.rules.dimension_owners.get(quantity[1], ())):
+            return None
         key, value, count, edits, form_rows = self._catalog_entry(text, attribute)
         unit_edits = [units[i] for i in range(span.start, span.end) if i in units]
         repaired = bool(edits)
@@ -248,12 +257,12 @@ class Engine:
                 evidence.append("%s is a yes/no attribute in the catalog; naming it "
                                 "asserts '%s'" % (attribute, value))
             else:
-                moved = self._catalog_attribute(key)
+                moved = self._catalog_attribute(key, span)
             if moved:
                 evidence.append("'%s' is never %s in the catalog; it is %s in %s train rows"
                                 % (key, attribute, moved[0], format(moved[2], ",")))
-                attribute, value, overruled = moved[0], moved[1], True
-                count = moved[2]
+                attribute, value, count = moved
+                overruled = not self._writes_this_unit(attribute, key)
             elif value is None:
                 if require_catalog:
                     return None
@@ -298,8 +307,20 @@ class Engine:
             if reading["status"] == "accepted":
                 reading["status"] = "needs_review"
 
+    def _completes_a_known_value(self, cut, span):
+        if not NUMBER_PIECE.fullmatch(cut):
+            return False
+        if self._lookup_key(span.text) in self.rules.forms:
+            return True
+        wholes = rules.quantity_spans(span.doc)
+        quantities = [rules.quantity_of(rules.key_of(span.doc[slice(*wholes[i])]))
+                      for i in range(span.start, span.end) if i in wholes]
+        return any(q and q[1] in self.rules.dimension_owners for q in quantities)
+
     def _model_pass(self, doc, query, taken, warnings=None, rule_assertions=(), units=None):
         units = units or {}
+        quantities = {i: whole for i, whole in rules.quantity_spans(doc).items()
+                      if not set(range(*whole)) & taken}
         assertions, roles, votes = [], [], {}
         warnings = warnings if warnings is not None else []
         for prediction in model.predict(query, self.family):
@@ -309,7 +330,7 @@ class Engine:
             partial = [span.start_char, span.end_char] != prediction["span"]
             cut = (query[span.start_char:prediction["span"][0]]
                    + query[prediction["span"][1]:span.end_char])
-            if partial and NUMBER_PIECE.fullmatch(cut):
+            if partial and self._completes_a_known_value(cut, span):
                 prediction = dict(prediction, span=[span.start_char, span.end_char], text=span.text)
                 partial = False
             confidence = prediction["confidence"]
@@ -317,9 +338,23 @@ class Engine:
                 continue  # weak model guesses must not suppress the catalog fallback
             attribute = self.rules.dict.get(prediction["attribute"], prediction["attribute"])
             is_brand = _brand_enabled and attribute == self.brand_role
+            if rules.splits_a_quantity(span, quantities):
+                if is_brand:
+                    continue
+                whole = quantities.get(span.start, (span.start, span.start))
+                if attribute in self.attribute_labels and not partial and span.end <= whole[1]:
+                    span = doc[slice(*whole)]
+                    if _skip(span, taken):
+                        continue
+                    prediction = dict(prediction, span=[span.start_char, span.end_char], text=span.text)
+                elif attribute not in self.attribute_labels:
+                    continue
+            code_not_quantity = (attribute in {"PART_NUMBER", "IDENTIFIER"}
+                                 and confidence >= self.cfg["accept_threshold"]
+                                 and any(i in quantities for i in range(span.start, span.end)))
             # Preserve partial predictions as exact review evidence; they cannot
             # steer a complete catalogue phrase or take ownership of its token.
-            if self.defer_to_catalog and not partial:
+            if self.defer_to_catalog and not partial and not code_not_quantity:
                 covered = [reading for reading in rule_assertions if _overlaps(prediction, reading)
                            and not (is_brand and reading["candidates"][0]["attribute"] == self.brand_attribute)]
                 if covered:
@@ -354,6 +389,9 @@ class Engine:
                         role.update(status="needs_review", reviewed_value_options=normalized["values"])
                 item = role
                 roles.append(item)
+                if code_not_quantity:
+                    taken.update(range(span.start, span.end))
+                    continue
                 if (self.defer_to_catalog or confidence < self.cfg["accept_threshold"]) and not partial:
                     continue
             else:
@@ -372,10 +410,12 @@ class Engine:
 
     def _vocabulary_brand_pass(self, doc, taken):
         found = []
+        quantities = rules.quantity_spans(doc)
         for width in range(min(self.brand_width, len(doc)), 0, -1):
             for start in range(len(doc) - width + 1):
                 span = doc[start:start + width]
-                if _skip(span, taken) or span[0].is_punct or span[-1].is_punct:
+                if _skip(span, taken) or span[0].is_punct or span[-1].is_punct \
+                        or rules.splits_a_quantity(span, quantities):
                     continue
                 name, how = brand_module.resolve(self.brand_vocabulary, span.text, False)
                 if how != "vocabulary":
@@ -495,10 +535,9 @@ class Engine:
                         % (candidate["value"], attribute))
                     if "_signals" in candidate:
                         candidate["_signals"]["illegal"] = True
-                    elif candidate is assertion["candidates"][0]:
+                    if candidate is assertion["candidates"][0]:
                         assertion["_review_required"] = True
-                        if assertion["status"] == "accepted":
-                            assertion["status"] = "needs_review"
+                        assertion["status"] = "needs_review"
 
     def _apply_operators(self, doc, assertions):
         """The annotations carry no operators, so only the catalog layer can supply them."""
@@ -527,15 +566,65 @@ class Engine:
         return fields
 
     def _range_of(self, doc, match):
-        low, high = (rules.parse_number(match.group(side)) for side in ("low", "high"))
+        low, high = (rules.parse_number(re.sub(r"\s+", "-", match.group(side)))
+                     for side in ("low", "high"))
+        if "unit" not in match.groupdict():
+            return (low, high, None) if low is not None and high is not None and low < high else None
         written = doc.char_span(*match.span("unit"), alignment_mode="expand")
         options = (rules.UNIT_ALIAS.get(match.group("unit").lower()), written[0].norm_)
         unit = next((u for u in options if u in rules.UNIT_BASE), None)
         first = match.group("first")
         if (low is None or high is None or low >= high or unit is None
-                or first and rules.UNIT_ALIAS.get(first.lower()) != unit):
+                or first and rules.UNIT_ALIAS.get(first.lower()) != unit
+                or rules.continues_as_unit(doc, written.end)):
             return None
         return low, high, unit
+
+    def _range_doubts(self, attribute, low, high, unit):
+        ends = [rules.quantity_of("%g %s" % (n, unit)) for n in (low, high)]
+        doubts = ["%g %s is outside the observed range of %s" % (end[3], unit, attribute)
+                  for end in ends if not self.rules.fits_observed_range(attribute, end)]
+        if low > 0 and high / low > self.rules.scoring["range_max_spread"]:
+            doubts.append("%g to %g spans too wide to be one measured range" % (low, high))
+        return doubts
+
+    def _range_readings(self, inside):
+        measured = [a for a in inside if "unit" in a["candidates"][0]] or inside
+        support, best, owner = {}, {}, {}
+        for reading in measured:
+            for candidate in reading["candidates"]:
+                attribute = candidate["attribute"]
+                support[attribute] = support.get(attribute, 0.0) + candidate["confidence"]
+                if attribute not in best or candidate["confidence"] > best[attribute]["confidence"]:
+                    best[attribute], owner[attribute] = candidate, reading
+        ranked = sorted(best, key=lambda attribute: (-support[attribute], attribute))
+        return owner[ranked[0]], [best[attribute] for attribute in ranked]
+
+    def _bare_range(self, doc, match, assertions, inside, low, high, taken):
+        ends = [self.rules.forms.get(match.group(side)) for side in ("low", "high")]
+        if not all(ends) or any("range" in a["candidates"][0] for a in inside):
+            return assertions
+        shared = {a: min(end["attrs"][a] for end in ends) for a in ends[0]["attrs"]
+                  if a in ends[1]["attrs"] and a in self.attribute_labels}
+        if not shared:
+            return assertions
+        span = doc.char_span(*match.span(), alignment_mode="expand")
+        model_signals = next((c["_signals"] for a in inside for c in a["candidates"]
+                              if c.get("_signals", {}).get("model") is not None), {})
+        total = sum(shared.values())
+        candidates = [{"attribute": self.rules.dict.get(a, a), "value": "%g to %g" % (low, high),
+                       "range": {"low": low, "high": high}, "confidence": round(count / total, 3),
+                       "evidence": ["%s and %s are both %s values in the catalog"
+                                    % (match.group("low"), match.group("high"), a)],
+                       "_signals": dict(model_signals, source="rules", rows=count, form_rows=total,
+                                        share=count / total, uncatalogued=False)}
+                      for a, count in sorted(shared.items(), key=lambda s: (-s[1], s[0]))]
+        anchor = max(inside, key=lambda a: a["span"][1] - a["span"][0])
+        anchor.update(span=[span.start_char, span.end_char], text=span.text, op="between",
+                      candidates=candidates[: self.cfg["top_k"]], attested=True,
+                      status=status(candidates[0]["confidence"], self.cfg))
+        taken.update(range(span.start, span.end))
+        return [a for a in assertions if a is anchor or not any(a is i for i in inside)]
 
     def _range_pass(self, doc, query, assertions, taken):
         for pattern in self.cfg["language"].get("range_patterns", []):
@@ -546,16 +635,28 @@ class Engine:
                 if not found or not inside or any(a.get("source") == "designation" for a in inside):
                     continue
                 low, high, unit = found
-                anchor = max(inside, key=lambda a: ("unit" in a["candidates"][0],
-                                                    a["span"][1] - a["span"][0]))
-                if anchor["candidates"][0].get("unit", unit) != unit:
+                if unit is None:
+                    assertions = self._bare_range(doc, match, assertions, inside, low, high, taken)
                     continue
-                for candidate in anchor["candidates"]:
+                anchor, candidates = self._range_readings(inside)
+                if candidates[0].get("unit", unit) != unit:
+                    continue
+                doubts = {c["attribute"]: self._range_doubts(c["attribute"], low, high, unit)
+                          for c in candidates}
+                candidates.sort(key=lambda c: bool(doubts[c["attribute"]]))
+                for candidate in candidates:
                     candidate.pop("converted", None)
                     candidate.update(self._range_fields(candidate["attribute"], low, high, unit))
+                top = candidates[0]
+                if doubts[top["attribute"]]:
+                    top["evidence"] = top["evidence"] + doubts[top["attribute"]]
+                    anchor["_review_required"] = True
+                    anchor["status"] = "needs_review"
                 span = doc.char_span(*match.span(), alignment_mode="expand")
+                negated = self.rules._negation_scope(doc, [(span.start, span.end, True, "")])
                 anchor.update(span=[span.start_char, span.end_char], text=span.text,
-                              op="ne" if anchor["op"] == "ne" else "between")
+                              candidates=candidates[: self.cfg["top_k"]],
+                              op="ne" if anchor["op"] == "ne" or span.start in negated else "between")
                 taken.update(range(span.start, span.end))
                 assertions = [a for a in assertions if a is anchor or not any(a is i for i in inside)]
         return assertions
@@ -805,7 +906,7 @@ def _usable(result):
 
 
 WORD = re.compile(r"\S+")
-NUMBER_PIECE = re.compile(r"[\d.,/]+")
+NUMBER_PIECE = re.compile(r"[.,/]*\d[\d.,/]*")
 
 
 def _local_shares(query, span, shares):

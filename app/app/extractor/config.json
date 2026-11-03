@@ -57,6 +57,7 @@
     "out_of_range_penalty": 0.3,
     "unit_mismatch_penalty": 0.3,
     "measurement_tolerance": 0.005,
+    "range_max_spread": 10,
     "edit_budget_bands": [
       [
         6,
@@ -141,6 +142,28 @@
     "boolean_true": "Yes",
     "unit_spellings": {
       "\"": "in",
+      "foot": "ft",
+      "feet": "ft",
+      "millimeter": "mm",
+      "millimeters": "mm",
+      "millimetre": "mm",
+      "millimetres": "mm",
+      "centimeter": "cm",
+      "centimeters": "cm",
+      "centimetre": "cm",
+      "centimetres": "cm",
+      "meter": "m",
+      "meters": "m",
+      "metre": "m",
+      "metres": "m",
+      "pound": "lb",
+      "pounds": "lb",
+      "gram": "g",
+      "grams": "g",
+      "kilogram": "kg",
+      "kilograms": "kg",
+      "kilonewton": "kn",
+      "kilonewtons": "kn",
       "c": "c",
       "cm": "cm",
       "f": "f",
@@ -174,8 +197,9 @@
       "ºf": "f"
     },
     "range_patterns": [
-      "\\bbetween\\s+(?P<low>\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>[^\\s\\d]+)?\\s+and\\s+(?P<high>\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>[^\\s\\d]+)",
-      "(?:\\bfrom\\s+)?(?<![\\w.])(?P<low>\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>[^\\s\\d]+)?\\s*(?:\\bto\\b|\\bthrough\\b|-|\u2013)\\s*(?P<high>\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>[^\\s\\d]+)"
+      "\\bbetween\\s+(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)?\\s+and\\s+(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)",
+      "(?:\\bfrom\\s+)?(?<![\\w.])(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)?\\s*(?:\\bto\\b|\\bthrough\\b|-|\u2013)\\s*(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)",
+      "(?<![\\w./-])(?P<low>\\d+)\\s*[-\u2013]\\s*(?P<high>\\d+)(?![\\w./-])"
     ],
     "unit_standard": {
       "mil": [

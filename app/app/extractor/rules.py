@@ -77,6 +77,29 @@ def _op_for(doc, span):
     return "eq"
 
 
+def continues_as_unit(doc, end):
+    return (end + 1 < len(doc) and doc[end].text in {"-", "/"}
+            and doc[end + 1].norm_ in UNIT_BASE)
+
+
+def quantity_spans(doc):
+    spans = {}
+    for token in doc[1:]:
+        number = doc[token.i - 1]
+        if parse_number(number.norm_) is None or token.norm_ not in UNIT_BASE:
+            continue
+        end = token.i + 1
+        if continues_as_unit(doc, end):
+            end += 2
+        spans.update((i, (number.i, end)) for i in range(number.i, end))
+    return spans
+
+
+def splits_a_quantity(span, spans):
+    return any(i in spans and not (span.start <= spans[i][0] and spans[i][1] <= span.end)
+               for i in range(span.start, span.end))
+
+
 class Rules:
     def __init__(self, family=None):
         self.cfg = load_config(family)
@@ -100,6 +123,8 @@ class Rules:
             self.header_words.setdefault(attribute, set()).update(words)
         self.ranges = self.model["ranges"]
         self.scoring = self.cfg["scoring"]
+        self.product_words = {t.lemma_.lower() for name in [self.family, self.cfg.get("display_name", "")]
+                              + self.cfg.get("category_aliases", []) for t in NLP(name)}
         self.calibrator = Calibrator.load(self.cfg)
 
         self.matcher = PhraseMatcher(NLP.vocab, attr="NORM")
@@ -211,16 +236,54 @@ class Rules:
         high = bisect.bisect_right(listed, (quantity[0] + slack, "\uffff"))
         return [key for _, key, unit in listed[low:high] if unit != quantity[2]]
 
+    def fits_observed_range(self, attribute, quantity):
+        bounds = self.ranges.get("%s|%s" % (attribute, quantity[1]))
+        return not bounds or bounds[0] == bounds[1] or bounds[0] <= quantity[0] <= bounds[1]
+
+    def _measures(self, attribute, quantity):
+        return (attribute in self.dimension_owners.get(quantity[1], ())
+                and self.fits_observed_range(attribute, quantity))
+
+    def _measured_rows(self, attribute, quantity):
+        return sum(n for u, n in self.model["units"][attribute].items()
+                   if UNIT_BASE[u][0] == quantity[1])
+
+    def _naming_word(self, doc, span):
+        after = doc[span.end:span.end + 1]
+        before = doc[max(0, span.start - 1):span.start]
+        after_another_quantity = span.start >= 2 and doc[span.start - 2].norm_ in UNIT_BASE
+        return ({t.lemma_.lower() for t in after},
+                set() if after_another_quantity else {t.lemma_.lower() for t in before})
+
+    def named_entry(self, entry, key, doc, span):
+        quantity = quantity_of(key)
+        if not (quantity and quantity[2]):
+            return entry
+        owners = [a for a in self.dimension_owners.get(quantity[1], ()) if self._measures(a, quantity)]
+        for near in self._naming_word(doc, span):
+            named = {a: self.header_words.get(a, set()) & near - self.product_words for a in owners}
+            named = [a for a, words in named.items() if words]
+            if not named:
+                continue
+            claimed = {a: entry["attrs"][a] for a in named if entry and a in entry["attrs"]}
+            if claimed:
+                return dict(entry, attrs=claimed)
+            return {"attrs": {a: self._measured_rows(a, quantity) for a in named},
+                    "display": entry["display"] if entry else None, "converted": True}
+        return entry
+
     def _entry_for(self, key):
         """Form entry, merging the bare-number reading: cells write '15', prose writes '15 Gauge'."""
         entry = self.forms.get(key)
         quantity = quantity_of(key)
         bare = key.split(" ")[0] if quantity and " " in key else None
         if bare and bare in self.forms:
-            merged = dict(self.forms[bare]["attrs"])
+            merged = {attr: count for attr, count in self.forms[bare]["attrs"].items()
+                      if self._measures(attr, quantity)}
             for attr, count in (entry or {"attrs": {}})["attrs"].items():
                 merged[attr] = merged.get(attr, 0) + count
-            entry = {"attrs": merged, "display": (entry or self.forms[bare])["display"]}
+            if merged:
+                entry = {"attrs": merged, "display": (entry or self.forms[bare])["display"]}
         same = self._same_measurement(quantity) if quantity and quantity[2] else []
         if not same:
             return entry
@@ -467,38 +530,43 @@ class Rules:
 
     def _converted_entry(self, quantity):
         attrs = {}
+        owners = self.unit_owners.get(quantity[2], ())
         for attribute in self.dimension_owners.get(quantity[1], ()):
             bounds = self.ranges.get("%s|%s" % (attribute, quantity[1]))
-            if bounds and bounds[0] <= quantity[0] <= bounds[1]:
-                attrs[attribute] = sum(n for u, n in self.model["units"][attribute].items()
-                                       if UNIT_BASE[u][0] == quantity[1])
+            only_writer = (attribute in owners and len(owners) == 1
+                           and self.fits_observed_range(attribute, quantity))
+            within = self.cfg["measure_matching"] and bounds and bounds[0] <= quantity[0] <= bounds[1]
+            if only_writer or within:
+                attrs[attribute] = self._measured_rows(attribute, quantity)
         return {"attrs": attrs, "display": None, "converted": True} if attrs else None
 
-    def _converted_spans(self, doc, covered):
+    def _converted_spans(self, doc, covered, quantities):
         found = []
-        if not self.cfg["measure_matching"]:
-            return found
         for token in doc[1:]:
             number = doc[token.i - 1]
             if parse_number(number.norm_) is None or {number.i, token.i} & covered:
                 continue
+            if quantities.get(token.i, (0, token.i + 1))[1] != token.i + 1:
+                continue
             key = "%s %s" % (number.norm_, token.norm_)
             quantity = quantity_of(key)
-            entry = ((self._entry_for(key) or self._converted_entry(quantity))
+            span = doc[number.i:token.i + 1]
+            entry = ((self._entry_for(key) or self._converted_entry(quantity)
+                      or self.named_entry(None, key, doc, span))
                      if quantity and quantity[2] else None)
             if entry:
-                found.append((doc[number.i:token.i + 1], key, entry, typo_signals(0, key),
-                              None))
+                found.append((span, key, entry, typo_signals(0, key), None))
                 covered.update((number.i, token.i))
         return found
 
     def _candidate_spans(self, doc):
         """PhraseMatcher hits, then lemma lookup, then fuzzy -- longest non-overlapping wins."""
         repaired = self._repair_unit_norms(doc)
+        quantities = quantity_spans(doc)
         spans = []
         for _, start, end in self.matcher(doc):
             span = doc[start:end]
-            if span.text.lower() in OPERATOR_WORDS:
+            if span.text.lower() in OPERATOR_WORDS or splits_a_quantity(span, quantities):
                 continue
             key = key_of(span)
             entry = self._entry_for(key)
@@ -506,7 +574,8 @@ class Rules:
                 continue
             # A phrase must be at least as well attested as its strongest single token,
             # or a rare phrase buries a common value.
-            if len(span) > 1:
+            quantity = quantity_of(key)
+            if len(span) > 1 and not (quantity and quantity[2]):
                 parts = [self.forms.get(t.norm_) for t in span]
                 strongest = max((sum(p["attrs"].values()) for p in parts if p), default=0)
                 if sum(entry["attrs"].values()) < strongest * self.cfg["phrase_min_share"]:
@@ -518,7 +587,7 @@ class Rules:
 
         covered = {i for span, _, _, _, _ in spans for i in range(span.start, span.end)}
         for token in doc:
-            if token.i in covered or token.is_punct or token.is_space:
+            if token.i in covered or token.i in quantities or token.is_punct or token.is_space:
                 continue
             if token.lower_ in OPERATOR_WORDS:
                 continue
@@ -529,8 +598,8 @@ class Rules:
                               None))
                 covered.add(token.i)
 
-        spans.extend(self._converted_spans(doc, covered))
-        spans.extend(self._fuzzy_spans(doc, covered))
+        spans.extend(self._converted_spans(doc, covered, quantities))
+        spans.extend(self._fuzzy_spans(doc, covered | set(quantities)))
         keep = set(id(s) for s in filter_spans([s[0] for s in spans]))
         return [s for s in spans if id(s[0]) in keep]
 
@@ -547,6 +616,7 @@ class Rules:
 
         assertions, consumed = [], set()
         for span, key, entry, slip, typo in found:
+            entry = self.named_entry(entry, key, doc, span)
             candidates = self._score(key, entry, self._cue_lemmas(doc, span, lemmas),
                                      slip, typo, self._header_lemmas(doc, span))
             # Scope only upgrades a plain eq; it must not override a comparator, or
