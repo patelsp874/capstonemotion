@@ -1,0 +1,4147 @@
+{
+  "source_commit": "62fb2ac",
+  "source_folder": "/Users/luketedford/Documents/Capstone Code/attributeextractor",
+  "kind": "engineering behavior snapshot; not accuracy",
+  "model_restored_for_gloves": true,
+  "results": [
+    {
+      "id": "D01",
+      "result": {
+        "query": "black nitrile disposable gloves size XL",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              5
+            ],
+            "text": "black",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Black",
+                "confidence": 0.99,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.99)",
+                  "'black' under ATTR_COLOR in 1,375 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              6,
+              13
+            ],
+            "text": "nitrile",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Nitrile",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "'nitrile' under Material in 284 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              14,
+              24
+            ],
+            "text": "disposable",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Type",
+                "value": "Disposable",
+                "confidence": 0.991,
+                "evidence": [
+                  "model predicted Disposable (confidence 0.99)",
+                  "'disposable' is never Disposable in the catalog; it is Type in 20 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              37,
+              39
+            ],
+            "text": "XL",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "XL",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.99)",
+                  "'xl' under ATTR_GLOVE_SIZE in 772 train rows"
+                ],
+                "normalized": {
+                  "code": "XL",
+                  "label": "XL or Size 10"
+                }
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              25,
+              31
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          },
+          {
+            "span": [
+              32,
+              36
+            ],
+            "text": "size",
+            "role": "OTHER",
+            "confidence": 0.982
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9852,
+          "scores": {
+            "gloves": 2.1937,
+            "bearings": 0.033
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'size' is 100% gloves and covers 59% of that catalog",
+            "'xl' is 99% gloves and covers 15% of that catalog",
+            "next best family bearings scored 0.03 against 2.19"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "Disposable Gloves"
+          ],
+          "read_with": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "disposable gloves",
+            "span": [
+              14,
+              31
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection",
+              "Disposable Gloves"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "sibling"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D02",
+      "result": {
+        "query": "large nitrile glove 15 gauge",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              5
+            ],
+            "text": "large",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "Large",
+                "confidence": 0.992,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.99)",
+                  "'large' under ATTR_GLOVE_SIZE in 249 train rows"
+                ],
+                "normalized": {
+                  "code": "L",
+                  "label": "L or Size 9"
+                }
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              6,
+              13
+            ],
+            "text": "nitrile",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Nitrile",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "'nitrile' under Material in 284 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              20,
+              28
+            ],
+            "text": "15 gauge",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_KNIT_GAUGE",
+                "value": 15.0,
+                "confidence": 0.93,
+                "evidence": [
+                  "'15 ga' under ATTR_KNIT_GAUGE in 872 train rows",
+                  "unit 'ga' used by ATTR_KNIT_GAUGE",
+                  "15 is within observed range 10-18"
+                ],
+                "unit": "ga"
+              },
+              {
+                "attribute": "Material Weight",
+                "value": 15.0,
+                "confidence": 0.02,
+                "evidence": [
+                  "'15 ga' under Material Weight in 19 train rows",
+                  "unit 'ga' used by Material Weight",
+                  "15 is within observed range 7-15"
+                ],
+                "unit": "ga"
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              14,
+              19
+            ],
+            "text": "glove",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9676,
+          "scores": {
+            "gloves": 1.0697,
+            "bearings": 0.0358
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'nitrile' is 78% gloves and covers 17% of that catalog",
+            "'large' is 96% gloves and covers 5% of that catalog",
+            "next best family bearings scored 0.04 against 1.07"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "glove",
+            "span": [
+              14,
+              19
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D03",
+      "result": {
+        "query": "black nitrile gloves 5 mil",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              5
+            ],
+            "text": "black",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Black",
+                "confidence": 0.991,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.99)",
+                  "'black' under ATTR_COLOR in 1,375 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              6,
+              13
+            ],
+            "text": "nitrile",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Nitrile",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "'nitrile' under Material in 284 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              21,
+              26
+            ],
+            "text": "5 mil",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Thickness",
+                "value": 5.0,
+                "confidence": 0.963,
+                "evidence": [
+                  "model predicted Thickness (confidence 0.96)",
+                  "value not in the catalog under Thickness"
+                ],
+                "unit": "mil"
+              }
+            ],
+            "attested": false,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              14,
+              20
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9735,
+          "scores": {
+            "gloves": 1.1622,
+            "bearings": 0.0317
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'black' is 100% gloves and covers 14% of that catalog",
+            "'nitrile' is 78% gloves and covers 17% of that catalog",
+            "next best family bearings scored 0.03 against 1.16"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              14,
+              20
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D04",
+      "result": {
+        "query": "insulated gloves",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              9
+            ],
+            "text": "insulated",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Insulated",
+                "value": "Yes",
+                "confidence": 0.98,
+                "evidence": [
+                  "model predicted Insulated (confidence 0.98)",
+                  "Insulated is a yes/no attribute in the catalog; naming it asserts 'Yes'"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              10,
+              16
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9933,
+          "scores": {
+            "gloves": 0.8255,
+            "bearings": 0.0055
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'insulated' is 95% gloves and covers 2% of that catalog",
+            "next best family bearings scored 0.01 against 0.83"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              10,
+              16
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D05",
+      "result": {
+        "query": "non insulated gloves",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              4,
+              13
+            ],
+            "text": "insulated",
+            "op": "ne",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Insulated",
+                "value": "Yes",
+                "confidence": 0.932,
+                "evidence": [
+                  "model predicted Insulated (confidence 0.93)",
+                  "Insulated is a yes/no attribute in the catalog; naming it asserts 'Yes'"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              14,
+              20
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9933,
+          "scores": {
+            "gloves": 0.8255,
+            "bearings": 0.0055
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'insulated' is 95% gloves and covers 2% of that catalog",
+            "next best family bearings scored 0.01 against 0.83"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              14,
+              20
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D06",
+      "result": {
+        "query": "gloves without latex or nitrile",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              15,
+              20
+            ],
+            "text": "latex",
+            "op": "ne",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Latex",
+                "confidence": 0.993,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "'latex' under Material in 69 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              24,
+              31
+            ],
+            "text": "nitrile",
+            "op": "ne",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Nitrile",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "'nitrile' under Material in 284 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9712,
+          "scores": {
+            "gloves": 1.0669,
+            "bearings": 0.0317
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'nitrile' is 78% gloves and covers 17% of that catalog",
+            "'latex' is 100% gloves and covers 4% of that catalog",
+            "next best family bearings scored 0.03 against 1.07"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              0,
+              6
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D07",
+      "result": {
+        "query": "latex free blue gloves",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              5
+            ],
+            "text": "latex",
+            "op": "ne",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "ATTR_COATING",
+                "value": "Latex",
+                "confidence": 0.46,
+                "evidence": [
+                  "'latex' under ATTR_COATING in 317 train rows"
+                ]
+              },
+              {
+                "attribute": "ATTR_COATING_MATERIAL",
+                "value": "Latex",
+                "confidence": 0.38,
+                "evidence": [
+                  "'latex' under ATTR_COATING_MATERIAL in 263 train rows"
+                ]
+              },
+              {
+                "attribute": "Material",
+                "value": "Latex",
+                "confidence": 0.1,
+                "evidence": [
+                  "'latex' under Material in 69 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "gloves"
+          },
+          {
+            "span": [
+              11,
+              15
+            ],
+            "text": "blue",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Blue",
+                "confidence": 0.986,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.99)",
+                  "'blue' under ATTR_COLOR in 558 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              16,
+              22
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 1.0121
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'blue' is 100% gloves and covers 6% of that catalog",
+            "'latex' is 100% gloves and covers 4% of that catalog"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              16,
+              22
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D08",
+      "result": {
+        "query": "nitrle gloves size large",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "nitrle",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Nitrile",
+                "confidence": 0.994,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "fuzzy match: query 'nitrle' read as 'nitrile'",
+                  "'nitrile' under Material in 284 train rows"
+                ]
+              }
+            ],
+            "attested": false,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              19,
+              24
+            ],
+            "text": "large",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "Large",
+                "confidence": 0.992,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.99)",
+                  "'large' under ATTR_GLOVE_SIZE in 249 train rows"
+                ],
+                "normalized": {
+                  "code": "L",
+                  "label": "L or Size 9"
+                }
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              7,
+              13
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          },
+          {
+            "span": [
+              14,
+              18
+            ],
+            "text": "size",
+            "role": "OTHER",
+            "confidence": 0.973
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9973,
+          "scores": {
+            "gloves": 1.6449,
+            "bearings": 0.0045
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'size' is 100% gloves and covers 59% of that catalog",
+            "'large' is 96% gloves and covers 5% of that catalog",
+            "next best family bearings scored 0.00 against 1.64"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              7,
+              13
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D09",
+      "result": {
+        "query": "jeresey gloves",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              7
+            ],
+            "text": "jeresey",
+            "op": "eq",
+            "status": "rejected",
+            "candidates": [
+              {
+                "attribute": "Liner Material",
+                "value": "Jersey",
+                "confidence": 0.27,
+                "evidence": [
+                  "fuzzy match: query 'jeresey' read as 'jersey' (1 edit)",
+                  "'jersey' under Liner Material in 35 train rows"
+                ]
+              },
+              {
+                "attribute": "Material",
+                "value": "Jersey",
+                "confidence": 0.21,
+                "evidence": [
+                  "fuzzy match: query 'jeresey' read as 'jersey' (1 edit)",
+                  "'jersey' under Material in 27 train rows"
+                ]
+              },
+              {
+                "attribute": "Type",
+                "value": "Jersey",
+                "confidence": 0.13,
+                "evidence": [
+                  "fuzzy match: query 'jeresey' read as 'jersey' (1 edit)",
+                  "'jersey' under Type in 17 train rows"
+                ]
+              }
+            ],
+            "attested": false,
+            "source": "rules",
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              8,
+              14
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.997
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 0.712
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              8,
+              14
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D10",
+      "result": {
+        "query": "A1 cut gloves",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              2
+            ],
+            "text": "A1",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_CUT",
+                "value": "A1",
+                "confidence": 0.889,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.89)",
+                  "'a1' is never ATTR_GLOVE_SIZE in the catalog; it is ATTR_CUT in 389 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              3,
+              6
+            ],
+            "text": "cut",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Protection Type",
+                "value": "Cut",
+                "confidence": 0.979,
+                "evidence": [
+                  "model predicted Protection Type (confidence 0.98)",
+                  "'cut' under Protection Type in 6 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              7,
+              13
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 0.9394
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'cut' is 100% gloves and covers 13% of that catalog"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              7,
+              13
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D11",
+      "result": {
+        "query": "coated red gloves",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "coated",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Type",
+                "value": "Coated",
+                "confidence": 0.941,
+                "evidence": [
+                  "model predicted Features (confidence 0.94)",
+                  "'coated' is never Features in the catalog; it is Type in 1,376 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              7,
+              10
+            ],
+            "text": "red",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Red",
+                "confidence": 0.978,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.98)",
+                  "'red' under ATTR_COLOR in 184 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              11,
+              17
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 1.2942,
+            "bearings": 0.0
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'coated' is 100% gloves and covers 36% of that catalog",
+            "'red' is 100% gloves and covers 2% of that catalog",
+            "next best family bearings scored 0.00 against 1.29"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              11,
+              17
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D12",
+      "result": {
+        "query": "gloves at least 15 gauge",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              16,
+              24
+            ],
+            "text": "15 gauge",
+            "op": "ge",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_KNIT_GAUGE",
+                "value": 15.0,
+                "confidence": 0.93,
+                "evidence": [
+                  "'15 ga' under ATTR_KNIT_GAUGE in 872 train rows",
+                  "unit 'ga' used by ATTR_KNIT_GAUGE",
+                  "15 is within observed range 10-18"
+                ],
+                "unit": "ga"
+              },
+              {
+                "attribute": "Material Weight",
+                "value": 15.0,
+                "confidence": 0.02,
+                "evidence": [
+                  "'15 ga' under Material Weight in 19 train rows",
+                  "unit 'ga' used by Material Weight",
+                  "15 is within observed range 7-15"
+                ],
+                "unit": "ga"
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 0.712
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              0,
+              6
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D13",
+      "result": {
+        "query": "gloves for handling hot glass up to 500 F",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              11,
+              19
+            ],
+            "text": "handling",
+            "op": "eq",
+            "status": "rejected",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Protection Type",
+                "value": "handling",
+                "confidence": 0.21,
+                "evidence": [
+                  "model predicted Protection Type (confidence 0.21)",
+                  "value not in the catalog under Protection Type"
+                ]
+              }
+            ],
+            "attested": false,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              20,
+              29
+            ],
+            "text": "hot glass",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Protection Type",
+                "value": "hot glass",
+                "confidence": 0.454,
+                "evidence": [
+                  "model predicted Protection Type (confidence 0.45)",
+                  "value not in the catalog under Protection Type"
+                ]
+              }
+            ],
+            "attested": false,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.997
+          },
+          {
+            "span": [
+              7,
+              10
+            ],
+            "text": "for",
+            "role": "OTHER",
+            "confidence": 0.675
+          }
+        ],
+        "unmatched_tokens": [
+          "500",
+          "F"
+        ],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9437,
+          "scores": {
+            "gloves": 1.0428,
+            "bearings": 0.0623
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'handling' is 99% gloves and covers 9% of that catalog",
+            "'hot' is 100% gloves and covers 0% of that catalog",
+            "next best family bearings scored 0.06 against 1.04",
+            "read with gloves and bearings (gloves mentioned, bearings determined); gloves named 1 attribute, bearings named 0 attributes; gloves is the main product"
+          ],
+          "name": "gloves",
+          "how": "most_attributes",
+          "mixed": false,
+          "attributes": {
+            "gloves": 1,
+            "bearings": 0
+          },
+          "also": [],
+          "triggers": {
+            "gloves": "mentioned",
+            "bearings": "determined"
+          },
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              0,
+              6
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          },
+          {
+            "text": "handling",
+            "span": [
+              11,
+              19
+            ],
+            "path": [
+              "Material Handling"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "D14",
+      "result": {
+        "query": "gloves 92-600s",
+        "engine": "hybrid",
+        "assertions": [],
+        "roles": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.997
+          },
+          {
+            "span": [
+              7,
+              14
+            ],
+            "text": "92-600s",
+            "role": "IDENTIFIER",
+            "confidence": 0.995
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 0.712
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "read with gloves and bearings (gloves mentioned, bearings determined); gloves named 0 attributes, bearings named 0 attributes; gloves is the main product"
+          ],
+          "name": "gloves",
+          "how": "most_attributes",
+          "mixed": false,
+          "attributes": {
+            "gloves": 0,
+            "bearings": 0
+          },
+          "also": [],
+          "triggers": {
+            "gloves": "mentioned",
+            "bearings": "determined"
+          },
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              0,
+              6
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D15",
+      "result": {
+        "query": "MaxiFlex 34-874 gloves size 9",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              8
+            ],
+            "text": "MaxiFlex",
+            "op": "eq",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "Series",
+                "value": "MaxiFlex",
+                "confidence": 0.49,
+                "evidence": [
+                  "'maxiflex' under Series in 94 train rows"
+                ]
+              },
+              {
+                "attribute": "Product Line",
+                "value": "MaxiFlex",
+                "confidence": 0.46,
+                "evidence": [
+                  "'maxiflex' under Product Line in 90 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "gloves"
+          },
+          {
+            "span": [
+              28,
+              29
+            ],
+            "text": "9",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "9",
+                "confidence": 0.991,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.99)",
+                  "'9' under ATTR_GLOVE_SIZE in 138 train rows"
+                ],
+                "normalized": {
+                  "code": "L",
+                  "label": "L or Size 9"
+                }
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              9,
+              15
+            ],
+            "text": "34-874",
+            "role": "IDENTIFIER",
+            "confidence": 0.996
+          },
+          {
+            "span": [
+              16,
+              22
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          },
+          {
+            "span": [
+              23,
+              27
+            ],
+            "text": "size",
+            "role": "OTHER",
+            "confidence": 0.986
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9998,
+          "scores": {
+            "gloves": 1.5133,
+            "bearings": 0.0003
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'size' is 100% gloves and covers 59% of that catalog",
+            "'maxiflex' is 100% gloves and covers 2% of that catalog",
+            "next best family bearings scored 0.00 against 1.51"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              16,
+              22
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D16",
+      "result": {
+        "query": "red gloves extra large",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              3
+            ],
+            "text": "red",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Red",
+                "confidence": 0.987,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.99)",
+                  "'red' under ATTR_COLOR in 184 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              11,
+              22
+            ],
+            "text": "extra large",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "Extra Large",
+                "confidence": 0.969,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.97)",
+                  "'extra large' under ATTR_GLOVE_SIZE in 5 train rows"
+                ],
+                "normalized": {
+                  "code": "XL",
+                  "label": "XL or Size 10"
+                }
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              4,
+              10
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9154,
+          "scores": {
+            "gloves": 0.9989,
+            "bearings": 0.0924
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'large' is 96% gloves and covers 5% of that catalog",
+            "'red' is 100% gloves and covers 2% of that catalog",
+            "next best family bearings scored 0.09 against 1.00"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              4,
+              10
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D17",
+      "result": {
+        "query": "gloves unicorn finish",
+        "engine": "hybrid",
+        "assertions": [],
+        "roles": [
+          {
+            "span": [
+              0,
+              6
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          }
+        ],
+        "unmatched_tokens": [
+          "unicorn",
+          "finish"
+        ],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 0.8207
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'finish' is 100% gloves and covers 1% of that catalog"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              0,
+              6
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D18",
+      "result": {
+        "query": "SKF 6205-2RS deep groove ball bearing",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              3
+            ],
+            "text": "SKF",
+            "op": "eq",
+            "status": "accepted",
+            "source": "brand",
+            "candidates": [
+              {
+                "attribute": "Brand",
+                "value": "SKF",
+                "confidence": 0.95,
+                "evidence": [
+                  "'SKF' is in the brand vocabulary as SKF",
+                  "SKF under Brand in 7,714 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "bearings"
+          },
+          {
+            "span": [
+              9,
+              12
+            ],
+            "text": "2RS",
+            "op": "between",
+            "status": "accepted",
+            "source": "designation",
+            "candidates": [
+              {
+                "attribute": "Closure Type",
+                "value": "Double Sealed",
+                "confidence": 0.93,
+                "evidence": [
+                  "part numbers with '2RS' are Closure Type Double Sealed on 1,139 of 1,169 catalog rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "bearings"
+          },
+          {
+            "span": [
+              25,
+              37
+            ],
+            "text": "ball bearing",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_TYPE_OF_BEARING",
+                "value": "Ball Bearing",
+                "confidence": 0.94,
+                "evidence": [
+                  "'ball bearing' under ATTR_TYPE_OF_BEARING in 3,702 train rows"
+                ]
+              },
+              {
+                "attribute": "ATTR_PRODUCT_TYPE",
+                "value": "Ball Bearing",
+                "confidence": 0.01,
+                "evidence": [
+                  "'ball bearing' under ATTR_PRODUCT_TYPE in 34 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "6205",
+          "deep",
+          "groove"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 3.6627
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ball' is 100% bearings and covers 72% of that catalog",
+            "'groove' is 100% bearings and covers 54% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "ball bearing",
+            "span": [
+              25,
+              37
+            ],
+            "path": [
+              "Bearings",
+              "Ball Bearings"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "bearings": "same"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D19",
+      "result": {
+        "query": "bearing 25 mm bore 52 mm od",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              8,
+              13
+            ],
+            "text": "25 mm",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Bore Diameter",
+                "value": 25.0,
+                "confidence": 0.93,
+                "evidence": [
+                  "'25 mm' under Bore Diameter in 3,044 train rows",
+                  "cue word 'bore' in query",
+                  "unit 'mm' used by Bore Diameter",
+                  "25 is within observed range 1.19126-1016",
+                  "'bore' in the query and in the name Bore Diameter"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.9843,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 25.0,
+                "confidence": 0.01,
+                "evidence": [
+                  "'25 mm' under ATTR_OVERALL_WIDTH in 1,028 train rows",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "25 is within observed range 1.5875-204"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.9843,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Inner Ring Width",
+                "value": 25.0,
+                "confidence": 0.0,
+                "evidence": [
+                  "'25 mm' under Inner Ring Width in 193 train rows",
+                  "unit 'mm' used by Inner Ring Width",
+                  "25 is within observed range 3-112"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.9843,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              19,
+              24
+            ],
+            "text": "52 mm",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_OUTSIDE_DIAMETER",
+                "value": 52.0,
+                "confidence": 0.92,
+                "evidence": [
+                  "'52 mm' under ATTR_OUTSIDE_DIAMETER in 1,884 train rows",
+                  "cue word 'od' in query",
+                  "unit 'mm' used by ATTR_OUTSIDE_DIAMETER",
+                  "52 is within observed range 3.96748-1090"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 2.0472,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 52.0,
+                "confidence": 0.02,
+                "evidence": [
+                  "'52 mm' under ATTR_OVERALL_WIDTH in 251 train rows",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "52 is within observed range 1.5875-204"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 2.0472,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Inner Ring Width",
+                "value": 52.0,
+                "confidence": 0.0,
+                "evidence": [
+                  "'52 mm' under Inner Ring Width in 31 train rows",
+                  "unit 'mm' used by Inner Ring Width",
+                  "52 is within observed range 3-112"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 2.0472,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "bearing",
+          "bore",
+          "od"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 2.5334
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'bore' is 100% bearings and covers 70% of that catalog",
+            "'od' is 100% bearings and covers 53% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "bearing",
+            "span": [
+              0,
+              7
+            ],
+            "path": [
+              "Bearings"
+            ],
+            "how": "head",
+            "share": 0.91,
+            "confident": true,
+            "alternatives": [
+              [
+                "Material Handling",
+                "Screw Conveyor Components",
+                "Screw Conveyor Bearings"
+              ],
+              [
+                "Material Handling",
+                "Conveyor Components",
+                "Unit Conveying",
+                "Conveyor End Bearings"
+              ]
+            ],
+            "families": {
+              "bearings": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D20",
+      "result": {
+        "query": "bearing 25.4 mm bore",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              8,
+              15
+            ],
+            "text": "25.4 mm",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Bore Diameter",
+                "value": 25.4,
+                "confidence": 0.89,
+                "evidence": [
+                  "'1 in' under Bore Diameter in 313 train rows, the same measurement as '25.4 mm'",
+                  "cue word 'bore' in query",
+                  "unit 'mm' used by Bore Diameter",
+                  "25.4 is within observed range 1.19126-1016",
+                  "'bore' in the query and in the name Bore Diameter"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 1.0,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 25.4,
+                "confidence": 0.04,
+                "evidence": [
+                  "'25.4 mm' under ATTR_OVERALL_WIDTH in 350 train rows",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "25.4 is within observed range 1.5875-204"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 1.0,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Inner Ring Width",
+                "value": 25.4,
+                "confidence": 0.01,
+                "evidence": [
+                  "'25.4 mm' under Inner Ring Width in 116 train rows",
+                  "unit 'mm' used by Inner Ring Width",
+                  "25.4 is within observed range 3-112"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 1.0,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "bearing",
+          "bore"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 1.9035
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'bore' is 100% bearings and covers 70% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "bearing",
+            "span": [
+              0,
+              7
+            ],
+            "path": [
+              "Bearings"
+            ],
+            "how": "head",
+            "share": 0.91,
+            "confident": true,
+            "alternatives": [
+              [
+                "Material Handling",
+                "Screw Conveyor Components",
+                "Screw Conveyor Bearings"
+              ],
+              [
+                "Material Handling",
+                "Conveyor Components",
+                "Unit Conveying",
+                "Conveyor End Bearings"
+              ]
+            ],
+            "families": {
+              "bearings": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D21",
+      "result": {
+        "query": "bearing without snap ring",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              8,
+              25
+            ],
+            "text": "without snap ring",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Snap Ring Included",
+                "value": "Without Snap Ring",
+                "confidence": 0.95,
+                "evidence": [
+                  "'without snap ring' under Snap Ring Included in 64,859 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "bearing"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.9999,
+          "scores": {
+            "bearings": 2.8833,
+            "gloves": 0.0003
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ring' is 100% bearings and covers 79% of that catalog",
+            "'snap' is 100% bearings and covers 79% of that catalog",
+            "next best family gloves scored 0.00 against 2.88"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "bearing",
+            "span": [
+              0,
+              7
+            ],
+            "path": [
+              "Bearings"
+            ],
+            "how": "head",
+            "share": 0.91,
+            "confident": true,
+            "alternatives": [
+              [
+                "Material Handling",
+                "Screw Conveyor Components",
+                "Screw Conveyor Bearings"
+              ],
+              [
+                "Material Handling",
+                "Conveyor Components",
+                "Unit Conveying",
+                "Conveyor End Bearings"
+              ]
+            ],
+            "families": {
+              "bearings": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D22",
+      "result": {
+        "query": "shielded ball bearing",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              8
+            ],
+            "text": "shielded",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "value_rules",
+            "attested": false,
+            "candidates": [
+              {
+                "attribute": "Closure Type",
+                "value": "Double Shielded",
+                "confidence": 0.77,
+                "evidence": [
+                  "'shielded' is part of Double Shielded, one of Motion's allowed Closure Type values (9,194 train rows)"
+                ]
+              },
+              {
+                "attribute": "Closure Type",
+                "value": "Single Shielded",
+                "confidence": 0.18,
+                "evidence": [
+                  "'shielded' is part of Single Shielded, one of Motion's allowed Closure Type values (2,201 train rows)"
+                ]
+              }
+            ],
+            "family": "bearings"
+          },
+          {
+            "span": [
+              9,
+              21
+            ],
+            "text": "ball bearing",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_TYPE_OF_BEARING",
+                "value": "Ball Bearing",
+                "confidence": 0.94,
+                "evidence": [
+                  "'ball bearing' under ATTR_TYPE_OF_BEARING in 3,702 train rows"
+                ]
+              },
+              {
+                "attribute": "ATTR_PRODUCT_TYPE",
+                "value": "Ball Bearing",
+                "confidence": 0.01,
+                "evidence": [
+                  "'ball bearing' under ATTR_PRODUCT_TYPE in 34 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 2.1324
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ball' is 100% bearings and covers 72% of that catalog",
+            "'shielded' is 100% bearings and covers 12% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "ball bearing",
+            "span": [
+              9,
+              21
+            ],
+            "path": [
+              "Bearings",
+              "Ball Bearings"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "bearings": "same"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D23",
+      "result": {
+        "query": "6205zz",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              4,
+              6
+            ],
+            "text": "zz",
+            "op": "eq",
+            "status": "accepted",
+            "source": "designation",
+            "candidates": [
+              {
+                "attribute": "Closure Type",
+                "value": "Double Shielded",
+                "confidence": 0.92,
+                "evidence": [
+                  "part numbers with 'ZZ' are Closure Type Double Shielded on 1,115 of 1,152 catalog rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "6205"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 0.1226
+          },
+          "evidence": [
+            "'zz' is 100% bearings and covers 2% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "determined",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": []
+      }
+    },
+    {
+      "id": "D24",
+      "result": {
+        "query": "ball bearing 1-5/8 in od",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              12
+            ],
+            "text": "ball bearing",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_TYPE_OF_BEARING",
+                "value": "Ball Bearing",
+                "confidence": 0.94,
+                "evidence": [
+                  "'ball bearing' under ATTR_TYPE_OF_BEARING in 3,702 train rows"
+                ]
+              },
+              {
+                "attribute": "ATTR_PRODUCT_TYPE",
+                "value": "Ball Bearing",
+                "confidence": 0.01,
+                "evidence": [
+                  "'ball bearing' under ATTR_PRODUCT_TYPE in 34 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              13,
+              21
+            ],
+            "text": "1-5/8 in",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_OUTSIDE_DIAMETER",
+                "value": 1.625,
+                "confidence": 0.86,
+                "evidence": [
+                  "'1.625 in' under ATTR_OUTSIDE_DIAMETER in 227 train rows",
+                  "cue word 'od' in query",
+                  "unit 'in' used by ATTR_OUTSIDE_DIAMETER",
+                  "41.275 is within observed range 3.96748-1090"
+                ],
+                "unit": "in"
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 1.625,
+                "confidence": 0.07,
+                "evidence": [
+                  "'1.625 in' under ATTR_OVERALL_WIDTH in 91 train rows",
+                  "unit 'in' used by ATTR_OVERALL_WIDTH",
+                  "41.275 is within observed range 1.5875-204"
+                ],
+                "unit": "in"
+              },
+              {
+                "attribute": "Bore Diameter",
+                "value": 1.625,
+                "confidence": 0.02,
+                "evidence": [
+                  "'1.625 in' under Bore Diameter in 21 train rows",
+                  "unit 'in' used by Bore Diameter",
+                  "41.275 is within observed range 1.19126-1016"
+                ],
+                "unit": "in"
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "od"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 2.5458
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ball' is 100% bearings and covers 72% of that catalog",
+            "'od' is 100% bearings and covers 53% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "ball bearing",
+            "span": [
+              0,
+              12
+            ],
+            "path": [
+              "Bearings",
+              "Ball Bearings"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "bearings": "same"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D25",
+      "result": {
+        "query": "angular contact bearing dynamic load rating 20 kN",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              23
+            ],
+            "text": "angular contact bearing",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Type of Bearing",
+                "value": "Angular Contact Bearing",
+                "confidence": 0.95,
+                "evidence": [
+                  "'angular contact bearing' under Type of Bearing in 6,077 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              44,
+              49
+            ],
+            "text": "20 kN",
+            "op": "eq",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "Radial Dynamic Load Capacity",
+                "value": 20.0,
+                "confidence": 0.5,
+                "evidence": [
+                  "'20 kn' under Radial Dynamic Load Capacity in 11 train rows",
+                  "unit 'kn' used by Radial Dynamic Load Capacity",
+                  "20000 is within observed range 115.654-558696",
+                  "'dynamic' in the query and in the name Radial Dynamic Load Capacity"
+                ],
+                "unit": "kn",
+                "converted": {
+                  "value": 4496.1805,
+                  "unit": "lbf"
+                }
+              },
+              {
+                "attribute": "Radial Static Load Capacity",
+                "value": 20.0,
+                "confidence": 0.39,
+                "evidence": [
+                  "'20 kn' under Radial Static Load Capacity in 42 train rows",
+                  "unit 'kn' used by Radial Static Load Capacity",
+                  "20000 is within observed range 40.034-765000"
+                ],
+                "unit": "kn",
+                "converted": {
+                  "value": 4496.1805,
+                  "unit": "lbf"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "dynamic",
+          "load",
+          "rating"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.9578,
+          "scores": {
+            "bearings": 2.3029,
+            "gloves": 0.1016
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'contact' is 100% bearings and covers 42% of that catalog",
+            "'angular' is 100% bearings and covers 38% of that catalog",
+            "next best family gloves scored 0.10 against 2.30"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "bearing",
+            "span": [
+              16,
+              23
+            ],
+            "path": [
+              "Bearings"
+            ],
+            "how": "head",
+            "share": 0.91,
+            "confident": true,
+            "alternatives": [
+              [
+                "Material Handling",
+                "Screw Conveyor Components",
+                "Screw Conveyor Bearings"
+              ],
+              [
+                "Material Handling",
+                "Conveyor Components",
+                "Unit Conveying",
+                "Conveyor End Bearings"
+              ]
+            ],
+            "families": {
+              "bearings": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D26",
+      "result": {
+        "query": "bearing 257 °F max temperature",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              8,
+              14
+            ],
+            "text": "257 °F",
+            "op": "eq",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "Maximum Temperature",
+                "value": 257.0,
+                "confidence": 0.68,
+                "evidence": [
+                  "'257 f' under Maximum Temperature in 53 train rows",
+                  "unit 'f' used by Maximum Temperature",
+                  "125 is within observed range 100-150"
+                ],
+                "unit": "f"
+              },
+              {
+                "attribute": "Operating Temperature Range",
+                "value": 257.0,
+                "confidence": 0.24,
+                "evidence": [
+                  "'257 f' under Operating Temperature Range in 19 train rows",
+                  "unit 'f' used by Operating Temperature Range",
+                  "125 is within observed range 125-148.889"
+                ],
+                "unit": "f"
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "bearing",
+          "max",
+          "temperature"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.901,
+          "scores": {
+            "bearings": 1.1908,
+            "gloves": 0.1308
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'max' is 84% bearings and covers 0% of that catalog",
+            "'temperature' is 5% bearings and covers 0% of that catalog",
+            "next best family gloves scored 0.13 against 1.19"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "bearing",
+            "span": [
+              0,
+              7
+            ],
+            "path": [
+              "Bearings"
+            ],
+            "how": "head",
+            "share": 0.91,
+            "confident": true,
+            "alternatives": [
+              [
+                "Material Handling",
+                "Screw Conveyor Components",
+                "Screw Conveyor Bearings"
+              ],
+              [
+                "Material Handling",
+                "Conveyor Components",
+                "Unit Conveying",
+                "Conveyor End Bearings"
+              ]
+            ],
+            "families": {
+              "bearings": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D27",
+      "result": {
+        "query": "ball bearing 15 mm ID 35 mm OD 11 mm width",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              12
+            ],
+            "text": "ball bearing",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_TYPE_OF_BEARING",
+                "value": "Ball Bearing",
+                "confidence": 0.94,
+                "evidence": [
+                  "'ball bearing' under ATTR_TYPE_OF_BEARING in 3,702 train rows"
+                ]
+              },
+              {
+                "attribute": "ATTR_PRODUCT_TYPE",
+                "value": "Ball Bearing",
+                "confidence": 0.01,
+                "evidence": [
+                  "'ball bearing' under ATTR_PRODUCT_TYPE in 34 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              13,
+              18
+            ],
+            "text": "15 mm",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Bore Diameter",
+                "value": 15.0,
+                "confidence": 0.77,
+                "evidence": [
+                  "'15 mm' under Bore Diameter in 1,954 train rows",
+                  "cue word 'id' in query",
+                  "unit 'mm' used by Bore Diameter",
+                  "15 is within observed range 1.19126-1016"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.5906,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 15.0,
+                "confidence": 0.15,
+                "evidence": [
+                  "'15 mm' under ATTR_OVERALL_WIDTH in 1,840 train rows",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "15 is within observed range 1.5875-204"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.5906,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Inner Ring Width",
+                "value": 15.0,
+                "confidence": 0.02,
+                "evidence": [
+                  "'15 mm' under Inner Ring Width in 272 train rows",
+                  "unit 'mm' used by Inner Ring Width",
+                  "15 is within observed range 3-112"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.5906,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              22,
+              27
+            ],
+            "text": "35 mm",
+            "op": "eq",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "ATTR_OUTSIDE_DIAMETER",
+                "value": 35.0,
+                "confidence": 0.69,
+                "evidence": [
+                  "'35 mm' under ATTR_OUTSIDE_DIAMETER in 2,039 train rows",
+                  "cue word 'od' in query",
+                  "unit 'mm' used by ATTR_OUTSIDE_DIAMETER",
+                  "35 is within observed range 3.96748-1090"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 1.378,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Bore Diameter",
+                "value": 35.0,
+                "confidence": 0.2,
+                "evidence": [
+                  "'35 mm' under Bore Diameter in 2,955 train rows",
+                  "unit 'mm' used by Bore Diameter",
+                  "35 is within observed range 1.19126-1016"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 1.378,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 35.0,
+                "confidence": 0.05,
+                "evidence": [
+                  "'35 mm' under ATTR_OVERALL_WIDTH in 701 train rows",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "35 is within observed range 1.5875-204"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 1.378,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              31,
+              36
+            ],
+            "text": "11 mm",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 11.0,
+                "confidence": 0.8,
+                "evidence": [
+                  "'11 mm' under ATTR_OVERALL_WIDTH in 848 train rows",
+                  "cue word 'width' in query",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "11 is within observed range 1.5875-204",
+                  "'width' in the query and in the name ATTR_OVERALL_WIDTH"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.4331,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Inner Ring Width",
+                "value": 11.0,
+                "confidence": 0.14,
+                "evidence": [
+                  "'11 mm' under Inner Ring Width in 147 train rows",
+                  "cue word 'width' in query",
+                  "unit 'mm' used by Inner Ring Width",
+                  "11 is within observed range 3-112",
+                  "'width' in the query and in the name Inner Ring Width"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.4331,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_INNER_RACE_WIDTH",
+                "value": 11.0,
+                "confidence": 0.0,
+                "evidence": [
+                  "'0.4331 in' under ATTR_INNER_RACE_WIDTH in 24 train rows, the same measurement as '11 mm'",
+                  "'mm' converts to mm, a unit ATTR_INNER_RACE_WIDTH uses",
+                  "11 is within observed range 4.0005-21.0007",
+                  "'width' in the query and in the name ATTR_INNER_RACE_WIDTH"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.4331,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "ID",
+          "OD",
+          "width"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.9999,
+          "scores": {
+            "bearings": 3.5611,
+            "gloves": 0.0004
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ball' is 100% bearings and covers 72% of that catalog",
+            "'od' is 100% bearings and covers 53% of that catalog",
+            "next best family gloves scored 0.00 against 3.56"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "ball bearing",
+            "span": [
+              0,
+              12
+            ],
+            "path": [
+              "Bearings",
+              "Ball Bearings"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "bearings": "same"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D28",
+      "result": {
+        "query": "ball bearings 25mm bore",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              4
+            ],
+            "text": "ball",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Rolling Element",
+                "value": "Ball",
+                "confidence": 0.95,
+                "evidence": [
+                  "'ball' under Rolling Element in 4,410 train rows",
+                  "cue word 'bearing' in query"
+                ]
+              },
+              {
+                "attribute": "Bearing Element",
+                "value": "Ball",
+                "confidence": 0.0,
+                "evidence": [
+                  "'ball' under Bearing Element in 8 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              14,
+              18
+            ],
+            "text": "25mm",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Bore Diameter",
+                "value": 25.0,
+                "confidence": 0.93,
+                "evidence": [
+                  "'25 mm' under Bore Diameter in 3,044 train rows",
+                  "cue word 'bore' in query",
+                  "unit 'mm' used by Bore Diameter",
+                  "25 is within observed range 1.19126-1016",
+                  "'bore' in the query and in the name Bore Diameter"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.9843,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "ATTR_OVERALL_WIDTH",
+                "value": 25.0,
+                "confidence": 0.01,
+                "evidence": [
+                  "'25 mm' under ATTR_OVERALL_WIDTH in 1,028 train rows",
+                  "unit 'mm' used by ATTR_OVERALL_WIDTH",
+                  "25 is within observed range 1.5875-204"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.9843,
+                  "unit": "in"
+                }
+              },
+              {
+                "attribute": "Inner Ring Width",
+                "value": 25.0,
+                "confidence": 0.0,
+                "evidence": [
+                  "'25 mm' under Inner Ring Width in 193 train rows",
+                  "unit 'mm' used by Inner Ring Width",
+                  "25 is within observed range 3-112"
+                ],
+                "unit": "mm",
+                "converted": {
+                  "value": 0.9843,
+                  "unit": "in"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [
+          "bearings",
+          "bore"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 1.0,
+          "scores": {
+            "bearings": 2.7194
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ball' is 100% bearings and covers 72% of that catalog",
+            "'bore' is 100% bearings and covers 70% of that catalog"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "ball bearings",
+            "span": [
+              0,
+              13
+            ],
+            "path": [
+              "Bearings",
+              "Ball Bearings"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "bearings": "same"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D29",
+      "result": {
+        "query": "steel 12 in",
+        "engine": "rules",
+        "assertions": [
+          {
+            "span": [
+              0,
+              5
+            ],
+            "text": "steel",
+            "op": "eq",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "Cage Material",
+                "value": "Steel",
+                "confidence": 0.54,
+                "evidence": [
+                  "'steel' under Cage Material in 7,216 train rows"
+                ]
+              },
+              {
+                "attribute": "Bearing Material",
+                "value": "Steel",
+                "confidence": 0.39,
+                "evidence": [
+                  "'steel' under Bearing Material in 5,151 train rows"
+                ]
+              },
+              {
+                "attribute": "Retainer Material",
+                "value": "Steel",
+                "confidence": 0.01,
+                "evidence": [
+                  "'steel' under Retainer Material in 102 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              6,
+              11
+            ],
+            "text": "12 in",
+            "op": "eq",
+            "status": "needs_review",
+            "candidates": [
+              {
+                "attribute": "Bore Diameter",
+                "value": 12.0,
+                "confidence": 0.54,
+                "evidence": [
+                  "'12 in' under Bore Diameter in 51 train rows",
+                  "unit 'in' used by Bore Diameter",
+                  "304.8 is within observed range 1.19126-1016"
+                ],
+                "unit": "in"
+              },
+              {
+                "attribute": "ATTR_OUTSIDE_DIAMETER",
+                "value": 12.0,
+                "confidence": 0.24,
+                "evidence": [
+                  "'12 in' under ATTR_OUTSIDE_DIAMETER in 23 train rows",
+                  "unit 'in' used by ATTR_OUTSIDE_DIAMETER",
+                  "304.8 is within observed range 3.96748-1090"
+                ],
+                "unit": "in"
+              },
+              {
+                "attribute": "Series",
+                "value": 12.0,
+                "confidence": 0.17,
+                "evidence": [
+                  "'12 in' under Series in 68 train rows",
+                  "'in' converts to mm, a unit Series uses",
+                  "304.8 is outside observed range 8-20"
+                ],
+                "unit": "in",
+                "converted": {
+                  "value": 304.8,
+                  "unit": "mm"
+                }
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          }
+        ],
+        "roles": [],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.9903,
+          "scores": {
+            "bearings": 0.4225,
+            "gloves": 0.0041
+          },
+          "evidence": [
+            "'steel' is 96% bearings and covers 34% of that catalog",
+            "next best family gloves scored 0.00 against 0.42"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "determined",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": []
+      }
+    },
+    {
+      "id": "D30",
+      "result": {
+        "query": "6205",
+        "engine": "rules",
+        "assertions": [],
+        "roles": [],
+        "unmatched_tokens": [
+          "6205"
+        ],
+        "family": {
+          "candidate": null,
+          "confidence": 0.0,
+          "scores": {},
+          "evidence": [
+            "no word in the query appears in any catalog",
+            "main product undefined: no product is named and no attribute belongs to only one product"
+          ],
+          "name": null,
+          "status": "undefined",
+          "how": "untriggered",
+          "mixed": false,
+          "candidates": [],
+          "category": null,
+          "taxonomy": null
+        },
+        "taxonomy": []
+      }
+    },
+    {
+      "id": "D31",
+      "result": {
+        "query": "bulk bearings",
+        "engine": "rules",
+        "assertions": [],
+        "roles": [],
+        "unmatched_tokens": [
+          "bulk",
+          "bearings"
+        ],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.9903,
+          "scores": {
+            "bearings": 1.192,
+            "gloves": 0.0117
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'bulk' is 88% bearings and covers 0% of that catalog",
+            "next best family gloves scored 0.01 against 1.19"
+          ],
+          "name": "bearings",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Bearings",
+            "Ball Bearings"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "bearings",
+            "span": [
+              5,
+              13
+            ],
+            "path": [
+              "Bearings"
+            ],
+            "how": "head",
+            "share": 0.91,
+            "confident": true,
+            "alternatives": [
+              [
+                "Material Handling",
+                "Screw Conveyor Components",
+                "Screw Conveyor Bearings"
+              ],
+              [
+                "Material Handling",
+                "Conveyor Components",
+                "Unit Conveying",
+                "Conveyor End Bearings"
+              ]
+            ],
+            "families": {
+              "bearings": "broader"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D32",
+      "result": {
+        "query": "black nitrile gloves 6 mil with double sealed ball bearing c3",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              5
+            ],
+            "text": "black",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Black",
+                "confidence": 0.989,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.99)",
+                  "'black' under ATTR_COLOR in 1,375 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              6,
+              13
+            ],
+            "text": "nitrile",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Material",
+                "value": "Nitrile",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted Material (confidence 0.99)",
+                  "'nitrile' under Material in 284 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              21,
+              26
+            ],
+            "text": "6 mil",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "Thickness",
+                "value": 6.0,
+                "confidence": 0.965,
+                "evidence": [
+                  "model predicted Thickness (confidence 0.96)",
+                  "value not in the catalog under Thickness"
+                ],
+                "unit": "mil"
+              }
+            ],
+            "attested": false,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              32,
+              45
+            ],
+            "text": "double sealed",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "Closure Type",
+                "value": "Double Sealed",
+                "confidence": 0.95,
+                "evidence": [
+                  "'double sealed' under Closure Type in 16,540 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              46,
+              58
+            ],
+            "text": "ball bearing",
+            "op": "eq",
+            "status": "accepted",
+            "candidates": [
+              {
+                "attribute": "ATTR_TYPE_OF_BEARING",
+                "value": "Ball Bearing",
+                "confidence": 0.94,
+                "evidence": [
+                  "'ball bearing' under ATTR_TYPE_OF_BEARING in 3,702 train rows"
+                ]
+              },
+              {
+                "attribute": "ATTR_PRODUCT_TYPE",
+                "value": "Ball Bearing",
+                "confidence": 0.01,
+                "evidence": [
+                  "'ball bearing' under ATTR_PRODUCT_TYPE in 34 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "source": "rules",
+            "family": "bearings"
+          },
+          {
+            "span": [
+              59,
+              61
+            ],
+            "text": "c3",
+            "op": "eq",
+            "status": "accepted",
+            "source": "designation",
+            "candidates": [
+              {
+                "attribute": "Internal Clearance",
+                "value": "C3",
+                "confidence": 0.94,
+                "evidence": [
+                  "part numbers with 'C3' are Internal Clearance C3 on 2,557 of 2,586 catalog rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "bearings"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              14,
+              20
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          },
+          {
+            "span": [
+              27,
+              31
+            ],
+            "text": "with",
+            "role": "OTHER",
+            "confidence": 0.78
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "bearings",
+          "confidence": 0.6884,
+          "scores": {
+            "bearings": 2.5874,
+            "gloves": 1.1714
+          },
+          "evidence": [
+            "'bearing' is 100% bearings and covers 100% of that catalog",
+            "'ball' is 100% bearings and covers 72% of that catalog",
+            "'double' is 92% bearings and covers 28% of that catalog",
+            "next best family gloves scored 1.17 against 2.59",
+            "read with gloves and bearings (gloves mentioned, bearings mentioned); bearings named 3 attributes, gloves named 3 attributes; bearings is the main product",
+            "main product undefined: bearings and gloves tie on 3 attributes"
+          ],
+          "name": null,
+          "how": "most_attributes",
+          "mixed": true,
+          "attributes": {
+            "gloves": 3,
+            "bearings": 3
+          },
+          "also": [
+            "gloves"
+          ],
+          "triggers": {
+            "gloves": "mentioned",
+            "bearings": "mentioned"
+          },
+          "status": "undefined",
+          "candidates": [
+            "bearings",
+            "gloves"
+          ],
+          "taxonomy": null,
+          "category": null
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              14,
+              20
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          },
+          {
+            "text": "ball bearing",
+            "span": [
+              46,
+              58
+            ],
+            "path": [
+              "Bearings",
+              "Ball Bearings"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "bearings": "same"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "D33",
+      "result": {
+        "query": "hydraulic hose 1/2 in",
+        "engine": "rules",
+        "assertions": [],
+        "roles": [],
+        "unmatched_tokens": [
+          "hydraulic",
+          "hose",
+          "1/2",
+          "in"
+        ],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 1.0,
+          "scores": {
+            "gloves": 0.1025
+          },
+          "evidence": [
+            "'hydraulic' is 100% gloves and covers 0% of that catalog",
+            "main product undefined: no trained catalog for it: 'hydraulic hose' is Hose and Fittings > Hose Products > Hydraulic Hose"
+          ],
+          "name": null,
+          "status": "undefined",
+          "how": "untriggered",
+          "mixed": false,
+          "candidates": [],
+          "category": {
+            "text": "hydraulic hose",
+            "path": [
+              "Hose and Fittings",
+              "Hose Products",
+              "Hydraulic Hose"
+            ],
+            "share": 1.0,
+            "confident": true,
+            "alternatives": []
+          },
+          "taxonomy": [
+            "Hose and Fittings",
+            "Hose Products",
+            "Hydraulic Hose"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "hydraulic hose",
+            "span": [
+              0,
+              14
+            ],
+            "path": [
+              "Hose and Fittings",
+              "Hose Products",
+              "Hydraulic Hose"
+            ],
+            "how": "name",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "D34",
+      "result": {
+        "query": "🧤 blue gloves size XL",
+        "engine": "hybrid",
+        "assertions": [
+          {
+            "span": [
+              0,
+              1
+            ],
+            "text": "🧤",
+            "op": "eq",
+            "status": "needs_review",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "🧤",
+                "confidence": 0.913,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.91)",
+                  "value not in the catalog under ATTR_GLOVE_SIZE"
+                ]
+              }
+            ],
+            "attested": false,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              2,
+              6
+            ],
+            "text": "blue",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_COLOR",
+                "value": "Blue",
+                "confidence": 0.985,
+                "evidence": [
+                  "model predicted ATTR_COLOR (confidence 0.98)",
+                  "'blue' under ATTR_COLOR in 558 train rows"
+                ]
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          },
+          {
+            "span": [
+              19,
+              21
+            ],
+            "text": "XL",
+            "op": "eq",
+            "status": "accepted",
+            "source": "model",
+            "candidates": [
+              {
+                "attribute": "ATTR_GLOVE_SIZE",
+                "value": "XL",
+                "confidence": 0.995,
+                "evidence": [
+                  "model predicted ATTR_GLOVE_SIZE (confidence 0.99)",
+                  "'xl' under ATTR_GLOVE_SIZE in 772 train rows"
+                ],
+                "normalized": {
+                  "code": "XL",
+                  "label": "XL or Size 10"
+                }
+              }
+            ],
+            "attested": true,
+            "family": "gloves"
+          }
+        ],
+        "roles": [
+          {
+            "span": [
+              7,
+              13
+            ],
+            "text": "gloves",
+            "role": "CATEGORY",
+            "confidence": 0.998
+          },
+          {
+            "span": [
+              14,
+              18
+            ],
+            "text": "size",
+            "role": "OTHER",
+            "confidence": 0.981
+          }
+        ],
+        "unmatched_tokens": [],
+        "family": {
+          "candidate": "gloves",
+          "confidence": 0.9993,
+          "scores": {
+            "gloves": 1.7981,
+            "bearings": 0.0013
+          },
+          "evidence": [
+            "'glove' is 100% gloves and covers 61% of that catalog",
+            "'size' is 100% gloves and covers 59% of that catalog",
+            "'xl' is 99% gloves and covers 15% of that catalog",
+            "next best family bearings scored 0.00 against 1.80"
+          ],
+          "name": "gloves",
+          "mixed": false,
+          "how": "mentioned",
+          "status": "defined",
+          "taxonomy": [
+            "Safety",
+            "Personal Protection Equipment",
+            "Hand Protection",
+            "General Purpose Gloves"
+          ]
+        },
+        "taxonomy": [
+          {
+            "text": "gloves",
+            "span": [
+              7,
+              13
+            ],
+            "path": [
+              "Safety",
+              "Personal Protection Equipment",
+              "Hand Protection"
+            ],
+            "how": "head",
+            "share": 1.0,
+            "confident": true,
+            "alternatives": [],
+            "families": {
+              "gloves": "broader"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

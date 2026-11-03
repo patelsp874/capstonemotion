@@ -1,0 +1,79 @@
+# Human review feeds the hybrid
+
+Use **Create workbook**, **Review attributes**, **Review AI annotations**, and **Train extractor** beside the demo. Catalogue product facts and optional add-to-cart matches are reviewer evidence only. The model prediction input remains the raw query.
+
+1. Create/select a category and upload its catalogue and queries, plus optional ATC pairs. Generate the existing blank workbook.
+2. Review every catalogue field on **Review attributes**, then approve the map with a human reviewer name. Approval rebuilds a blank workbook with approved attribute names. Download that version and have your chosen AI fill its existing annotation fields. Keep source query text, query IDs, token text and offsets unchanged.
+3. Open **Review AI annotations**, expand **Import an AI-filled workbook**, select its category and the exact saved generated workbook, and upload the AI-filled XLSX. Import validates every query’s source against the generated original. Uploaded training flags, completion flags and annotator names are ignored. All imported queries start pending with zero training eligibility.
+4. Enter the human reviewer name and inspect one query at a time. Original AI suggestions stay visible and provisional. Edit the label type, approved attribute, normalized value and request type; remove an incorrect label; select exact text in the raw query to add a missing label or change a span. Catalogue/SKU context and the original AI rows are available in expandable details. Save with **Approve / save corrections**, **No attributes**, **Unsure**, or **Skip**. Saving advances to the next card. Previous/Next and First pending help navigate; unsaved changes must be saved or discarded before navigation. Reloading restores saved decisions.
+5. **No attributes** explicitly approves an empty annotation, teaching background words. It clears every label, including role labels. Pending, unsure and skipped queries never enter training. Original AI workbook, parsed AI rows and each human decision revision remain separate in the existing local SQLite/file store. This is an audit trail with human attestation, without authenticated identity.
+6. Choose **Prepare approved queries for training**. This creates an immutable workbook snapshot containing only approved and explicitly empty examples as eligible training rows. Select it on **Train extractor**, validate, confirm coverage and train a candidate. The existing pipeline checks duplicate conflicts, tokenizer alignment and query length, refusing partial-wordpiece boundaries and truncation. Catalogue evidence does not become training labels. A decision change invalidates earlier snapshots for new training jobs; prepare a fresh snapshot. A job already started retains its immutable inputs.
+7. Inspect the candidate and choose **Use this model** when ready. Training never activates automatically; failed jobs preserve the current model.
+
+The review queue uses the configured `CAPSTONE_STORAGE_DIR` (the launcher uses `app/instance/hybrid-workflow`). No additional database or AI service is required. Approved dictionary aliases are canonicalized. When a dictionary declares allowed values, other normalized values and known source-alias conflicts are rejected. Dictionaries containing only attribute names keep the existing free-form normalization behavior. Review queues tied to older dictionary approvals must be reimported against a newly generated approved workbook.
+
+Older registered workbook uploads have no app decision audit and are excluded from training selection. Reimport them through the queue, selecting their matching saved generation; if no matching generation remains, generate and annotate a fresh workbook. Existing serving models and previously created training jobs are retained. The command-line tools below continue to accept explicitly trusted human-reviewed workbooks; use app-generated approved snapshots for this workflow.
+
+Deliberate limits: no accounts or collaboration, bulk approval, automatic AI calls, or new annotation format. Queues load as a batch in memory and are intended for modest local review sets. Multiple tabs use revision checks to reject stale saves. Exact character selections are preserved; workbook overlap/coverage and training tokenizer rules still apply, so use complete words when training requires them. A category needs some positive labels alongside empty examples to fit the existing span model. Confidence is displayed only when supplied in the uploaded workbook; it is not calibrated by the app.
+
+Training one category automatically carries forward unchanged parent catalogs and models. A new category needs a catalog and a freshly confirmed map; it cannot become a model-only replacement for catalog support. Current inherited artifacts retain their catalog rules and allowed values. Approved re-compilation learns values, separators, units/ranges, cues, Boolean fields, brand vocabulary and configured part-number designation relationships through shared code. Legal rules and compatible designation support are retained only in explicitly matching namespaces. A replacement map updates the model namespace, reviewed aliases, dictionaries and compatible legal rules together; removed attributes are not retained as model roles. Explicitly reviewed fields are never reread as implicit brand metadata. No category-specific inference class is required.
+
+Reviewed span/value pairs build **category- and attribute-scoped lookups** from fit queries only. They can support exact normalization or supplement missed spans. They never inflate catalog product counts. Conflicting values or attributes remain review candidates; catalog legal-value restrictions can still require review. Request operators are read from the actual query, so a previously “Wanted” material does not override a later exclusion. Reviewed canonical unit values survive alongside original magnitude and conversion evidence. Runtime-specific unit spellings, bases, Boolean values, negators and comparators are selected with each request/category. A model prediction that ends inside a serving token keeps its exact character boundaries as review evidence rather than expanding into an accepted value.
+
+Query groups are reserved before fitting either model weights or reviewed lookups. Known parent training hashes cannot become reserves, and previous reserve hashes remain locked across category updates. Inherited checkpoints or historical search-log artifacts with unknown query membership keep evaluation unavailable even when the current split is disjoint.
+
+## Command-line use
+
+The same approved map can be produced with:
+
+```sh
+python -m annotation_workbook_generator profile --catalog catalog.xlsx --category 'New Category' --output decisions.json
+# A human edits and reviews every decision in decisions.json.
+python -m annotation_workbook_generator approve --catalog catalog.xlsx --decisions decisions.json --reviewed-by 'Human Reviewer' --confirm-reviewed --output-dir approved-v1
+```
+
+New CLI approvals record the same confirmation metadata as the pages. An old file merely named “approved” with no reviewer/confirmation/date is not silently promoted to a fresh human map approval.
+
+A training config can add a category while retaining the complete parent:
+
+```json
+{
+  "parent_runtime": "../hybrid-demo",
+  "epochs": 2,
+  "holdout_fraction": 0.2,
+  "categories": [{
+    "name": "New Category",
+    "category_aliases": ["alternate product name"],
+    "catalog": "catalog.xlsx",
+    "attribute_map": "approved-v1/approved_attribute_map.json",
+    "dictionary": "approved-v1/approved_attributes.json",
+    "workbooks": ["human-reviewed.xlsx"],
+    "catalog_fields": {
+      "text_columns": ["Web Product Description"],
+      "brand_columns": ["Manufacturer"],
+      "part_number_column": "Manufacturer Part Number"
+    }
+  }]
+}
+```
+
+Paths resolve relative to this config file. Existing categories can omit catalog/map to reuse their verified support, supplying their reviewed dictionary and workbook instead. Provide `initial_model` for a trusted local DistilBERT checkpoint if appropriate. Without one, the trainer uses the same category's parent model, or transfers an available parent encoder with a new category head; that inherited provenance is explicitly recorded as unknown rather than treated as a fresh independent base.
+
+```sh
+python -m app.hybrid_training validate --config training.json
+python -m app.hybrid_training export --config training.json --output reviewed-spans.jsonl
+python -m app.hybrid_training train --config training.json --output NEW_RUNTIME
+```
+
+Outputs must be new. Export preserves strict reviewed spans and roles; training converts them to BIO labels internally with exact tokenizer offsets. No reviewed query is used as a catalog row. Optional shared inference settings and rules remain configuration/artifacts; inspect and approve namespace changes before rebuilding catalog rules.
+
+## Ball Bearings path
+
+The default demo already serves bearing dimensions, units, brands, allowed-value alternatives and code suffix meanings from its catalog. A full bearing NER checkpoint was not present initially. The confirmed bearing workbook has 278 distinct queries and many part-number labels; use the same trainer with its matching dictionary to build a separate bearing model, carrying forward Gloves. The copied local inputs are in `instance/hybrid-reviewed-inputs-20261022/`. Existing external field-map files without confirmation metadata require actual map review before catalog re-compilation; the inherited catalog can be retained unchanged while training reviewed spans.
+
+Uploads are limited to 32 MiB per file and 64 MiB per request, with 256 MiB expanded XLSX content, 100,000 rows and 1,000 columns per sheet. Catalogs have a bounded 15 million total cell budget, accommodating the actual 65,221-by-182 bearing sheet; query/review uploads keep the smaller 5 million budget. Unused dimension cells count too.
+
+
+## Blank demo review packs
+
+The local `app/instance/hybrid-demo-review/` folder contains `gloves-blank-demo-review.xlsx` (18 queries) and `bearings-blank-demo-review.xlsx` (12 queries), generated against the actual supplied catalogs. These reuse representative engineering scenarios. Both import **zero trusted examples** until a human completes and signs off the annotations. Keep these scenarios for regression review; obtain a separately frozen, independent test set for accuracy evaluation.

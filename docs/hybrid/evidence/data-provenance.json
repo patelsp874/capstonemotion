@@ -1,0 +1,123 @@
+{
+  "audit_date": "2026-10-22",
+  "human_confirmation": {
+    "reviewer": "Luke Tedford",
+    "source": "direct user confirmation in this chat",
+    "statement": "Yes; I personally checked every signed-off query and span",
+    "scope": "signed-off query and span rows in the four reviewed_Luke_Tedford workbooks; not unsigned rows or historical AI-only workbooks"
+  },
+  "categories": [
+    {
+      "name": "Gloves",
+      "workbook": "/Users/luketedford/Desktop/annotated workbooks/gloves_reviewed_Luke_Tedford.xlsx",
+      "sha256": "85957b878f93377194a7a25c5b65ad069d4ef604618a1d58d07373428bf1b5ef",
+      "eligible_rows": 274,
+      "distinct_query_keys": 262,
+      "excluded_or_comparison_labels": 0,
+      "dictionary": "/Users/luketedford/Documents/Capstone Project/data/gloves-cb63dc2c/approved_attributes.json",
+      "dictionary_sha256": "3005e03a4cf89cdef3aff5357802268fc28a1f2b0fb4e2bfe5435fda447fa905",
+      "existing_final_category_model_overlap": 262,
+      "reviewed_label_inventory": {
+        "kind": "training data coverage, not accuracy",
+        "attribute_spans": {
+          "ANSI ISEA Cut Resistance Level": 4,
+          "Application": 48,
+          "Closure Type": 1,
+          "Coated Design": 3,
+          "Coating Material": 5,
+          "Color": 21,
+          "Construction": 2,
+          "Cuff Type": 2,
+          "Duty Type": 5,
+          "Grip Pattern": 2,
+          "Hand Type": 1,
+          "Insulated": 9,
+          "Laundering Capability": 12,
+          "Leather Type": 6,
+          "Length": 1,
+          "Lining Material": 2,
+          "Material": 69,
+          "Palm Features": 2,
+          "Pattern": 8,
+          "Protection Type": 53,
+          "Size": 72,
+          "Standards Met": 1,
+          "Thickness": 5
+        },
+        "role_spans": {
+          "ATTRIBUTE": 334,
+          "BRAND": 61,
+          "PACK_QUANTITY": 2,
+          "PART_NUMBER": 37,
+          "PRODUCT_LINE": 39,
+          "PRODUCT_TYPE": 258
+        },
+        "request_types": {
+          "Wanted": 731
+        }
+      }
+    },
+    {
+      "name": "Ball Bearings",
+      "workbook": "/Users/luketedford/Desktop/annotated workbooks/ball_bearings_reviewed_Luke_Tedford.xlsx",
+      "sha256": "ce18199f5156fdf007b33d65dcb24e0916807713d939354ab0d3895198313bd5",
+      "eligible_rows": 278,
+      "distinct_query_keys": 278,
+      "excluded_or_comparison_labels": 0,
+      "dictionary": "/Users/luketedford/Documents/Capstone Project/data/ball-bearings-1cd0a0fc/approved_attributes.json",
+      "dictionary_sha256": "0c4cbbc4c7b6344ff359cd68393402be7a20183ee0b9cd76b7132caa0061db91",
+      "existing_final_category_model_overlap": 278,
+      "reviewed_label_inventory": {
+        "kind": "training data coverage, not accuracy",
+        "attribute_spans": {
+          "Bearing Type": 120,
+          "Bore Diameter": 28,
+          "Bore Type": 6,
+          "Closure Type": 33,
+          "Contact Angle": 4,
+          "Flange Diameter": 1,
+          "Grade": 4,
+          "Internal Clearance": 13,
+          "Material": 3,
+          "Measurement Standard": 1,
+          "Outer Diameter Type": 3,
+          "Outside Diameter": 19,
+          "Overall Width": 11,
+          "Precision Class": 9,
+          "Row Type": 12,
+          "Seal Material": 3,
+          "Snap Ring Included": 3,
+          "Style": 4
+        },
+        "role_spans": {
+          "ATTRIBUTE": 277,
+          "BRAND": 84,
+          "OTHER": 20,
+          "PART_NUMBER": 263,
+          "PRODUCT_TYPE": 266
+        },
+        "request_types": {
+          "Wanted": 910
+        }
+      }
+    }
+  ],
+  "historical_distilbert": {
+    "checkpoint": "app/app/extractor/derived/ner",
+    "bytes": 266267357,
+    "bio_tags": 29,
+    "category": "Gloves",
+    "tracked_in_git": true,
+    "exact_training_query_provenance": "unavailable",
+    "bearing_checkpoint_available": false
+  },
+  "independent_baseline_evaluation": {
+    "status": "unavailable",
+    "reason": "Available reviewed glove and bearing queries were used by the existing final category model; original DistilBERT and inherited query-derived support lack exact training-query audit.",
+    "category_selection": null,
+    "exact_span_attribute_extraction": null,
+    "accepted_extraction": null,
+    "review_needed_extraction": null,
+    "normalized_values": null
+  }
+}

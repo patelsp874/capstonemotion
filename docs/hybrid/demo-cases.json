@@ -1,0 +1,240 @@
+[
+  {
+    "id": "D01",
+    "family": "gloves",
+    "query": "black nitrile disposable gloves size XL",
+    "purpose": "known values; overlapping material and use",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D02",
+    "family": "gloves",
+    "query": "large nitrile glove 15 gauge",
+    "purpose": "size, material and unit",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D03",
+    "family": "gloves",
+    "query": "black nitrile gloves 5 mil",
+    "purpose": "catalog-missing thickness",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D04",
+    "family": "gloves",
+    "query": "insulated gloves",
+    "purpose": "boolean",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D05",
+    "family": "gloves",
+    "query": "non insulated gloves",
+    "purpose": "negated boolean",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D06",
+    "family": "gloves",
+    "query": "gloves without latex or nitrile",
+    "purpose": "coordinated exclusions",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D07",
+    "family": "gloves",
+    "query": "latex free blue gloves",
+    "purpose": "postfix exclusion",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D08",
+    "family": "gloves",
+    "query": "nitrle gloves size large",
+    "purpose": "misspelled material",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D09",
+    "family": "gloves",
+    "query": "jeresey gloves",
+    "purpose": "misspelled material versus brand",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D10",
+    "family": "gloves",
+    "query": "A1 cut gloves",
+    "purpose": "ambiguous size/cut",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D11",
+    "family": "gloves",
+    "query": "coated red gloves",
+    "purpose": "overlapping attributes",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D12",
+    "family": "gloves",
+    "query": "gloves at least 15 gauge",
+    "purpose": "comparator",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D13",
+    "family": "gloves",
+    "query": "gloves for handling hot glass up to 500 F",
+    "purpose": "missing catalog value; unit",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D14",
+    "family": "gloves",
+    "query": "gloves 92-600s",
+    "purpose": "product code",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D15",
+    "family": "gloves",
+    "query": "MaxiFlex 34-874 gloves size 9",
+    "purpose": "brand, part code and size",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D16",
+    "family": "gloves",
+    "query": "red gloves extra large",
+    "purpose": "multiword normalized size",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D17",
+    "family": "gloves",
+    "query": "gloves unicorn finish",
+    "purpose": "unknown phrase",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D18",
+    "family": "bearings",
+    "query": "SKF 6205-2RS deep groove ball bearing",
+    "purpose": "brand and designation",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D19",
+    "family": "bearings",
+    "query": "bearing 25 mm bore 52 mm od",
+    "purpose": "overlapping dimensions",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D20",
+    "family": "bearings",
+    "query": "bearing 25.4 mm bore",
+    "purpose": "unit conversion",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D21",
+    "family": "bearings",
+    "query": "bearing without snap ring",
+    "purpose": "excluded boolean",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D22",
+    "family": "bearings",
+    "query": "shielded ball bearing",
+    "purpose": "ambiguous allowed value",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D23",
+    "family": "bearings",
+    "query": "6205zz",
+    "purpose": "product code without category noun",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D24",
+    "family": "bearings",
+    "query": "ball bearing 1-5/8 in od",
+    "purpose": "mixed fraction",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D25",
+    "family": "bearings",
+    "query": "angular contact bearing dynamic load rating 20 kN",
+    "purpose": "load units and cue",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D26",
+    "family": "bearings",
+    "query": "bearing 257 °F max temperature",
+    "purpose": "temperature conversion",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D27",
+    "family": "bearings",
+    "query": "ball bearing 15 mm ID 35 mm OD 11 mm width",
+    "purpose": "multiple dimensions",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D28",
+    "family": "bearings",
+    "query": "ball bearings 25mm bore",
+    "purpose": "joined unit",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D29",
+    "family": null,
+    "query": "steel 12 in",
+    "purpose": "ambiguous category",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D30",
+    "family": null,
+    "query": "6205",
+    "purpose": "ambiguous bare code",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D31",
+    "family": "bearings",
+    "query": "bulk bearings",
+    "purpose": "category with no attribute",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D32",
+    "family": null,
+    "query": "black nitrile gloves 6 mil with double sealed ball bearing c3",
+    "purpose": "mixed categories",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D33",
+    "family": null,
+    "query": "hydraulic hose 1/2 in",
+    "purpose": "unsupported category",
+    "source": "engineering scenario; not held-out human ground truth"
+  },
+  {
+    "id": "D34",
+    "family": "gloves",
+    "query": "🧤 blue gloves size XL",
+    "purpose": "Unicode offsets",
+    "source": "engineering scenario; not held-out human ground truth"
+  }
+]

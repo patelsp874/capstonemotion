@@ -138,14 +138,22 @@
     @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
   }
 </style>
+<link rel="stylesheet" href="/static/navigation.css">
 </head>
 <body>
 <main>
+<nav class="workflow-nav" aria-label="Application">
+  <a href="/demo" aria-current="page">Query testing</a>
+  <a href="/workbooks">Create workbook</a>
+  <a href="/attributes">Review attributes</a>
+  <a href="/reviews">Review AI annotations</a>
+  <a href="/training">Train extractor</a>
+</nav>
   <header>
     <h1>Query attribute extractor</h1>
     <div class="engine" id="engine">Checking extractor…</div>
   </header>
-  <p class="intro">Type a product search the way a customer would. The extractor reads the query and returns each attribute it finds, the normalized value, and how confident it is.</p>
+  <p class="intro">Type a product search the way a customer would. The extractor reads the query and returns each attribute it finds, the normalized value, and which findings need review. Evidence scores are not probabilities.</p>
 
   <form id="search" autocomplete="off">
     <input type="search" id="q" name="q" placeholder="e.g. large nitrile glove 15 gauge" aria-label="Search query" maxlength="512" autofocus>
@@ -162,7 +170,7 @@
     <h2>Attributes found</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Query text</th><th>Product</th><th>Attribute</th><th>Value</th><th>Confidence</th><th>Status</th></tr></thead>
+        <thead><tr><th>Query text</th><th>Product</th><th>Attribute</th><th>Value</th><th>Evidence score</th><th>Status</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -186,12 +194,13 @@
 (function () {
   // Queries the example buttons fill in. Edit this list before the demo.
   var EXAMPLES = [
-    "large nitrile glove 15 gauge",
-    "small non nitrile gloves blue",
-    "black nitrile 5 mil exam gloves xl",
-    "jeresey gloves not latex",
-    "skf double sealed bearing 25 mm bore",
-    "bearing without snap ring c3 clearance",
+    "black nitrile gloves 5 mil",
+    "gloves without latex or nitrile",
+    "nitrle gloves size large",
+    "non insulated gloves",
+    "SKF 6205-2RS deep groove ball bearing",
+    "bearing 25 mm bore 52 mm od",
+    "shielded ball bearing",
     "skf 6204-2rs ball bearing 20 mm bore 47 mm od",
     "nsk 6205zz c3 bearing",
     "timken angular contact bearing 40 mm bore",
@@ -201,16 +210,8 @@
     "double shielded ball bearing 1 in bore",
     "bearing 1-5/8 in od 3/4 in bore shielded",
     "flanged ball bearing 8 mm bore",
-    "black nitrile gloves 6 mil and a double sealed ball bearing c3",
-    "hydraulic hose 1/2 in",
-    "belt",
-    "valve"
-  ];
-  var ROUTED = { requested: "chosen by the caller", mentioned: "named in the query",
-                 determined: "found an attribute only it has", most_attributes: "most attributes",
-                 untriggered: "no product named" };
-
-  var OPS = { eq: "", ne: "not", gt: "more than", lt: "less than", ge: "at least", le: "at most" };
+    "steel 12 in"
+  ];  var OPS = { eq: "", ne: "not", between: "between", gt: "more than", lt: "less than", ge: "at least", le: "at most" };
   var STATUS = { accepted: "Accepted", needs_review: "Needs review", rejected: "Low confidence" };
   var COLORS = ["#F2C230", "#3E7CB1", "#2F9E8F", "#C4622D", "#7A5BA6", "#6A8D2F", "#C04A7A", "#4F5D75"];
 
@@ -244,7 +245,7 @@
   function formatValue(c) {
     var v = c.value;
     if (typeof v === "number" && Number.isInteger(v)) v = String(v);
-    return String(v) + (c.unit ? " " + c.unit : "");
+    return v == null ? "Awaiting review" : String(v) + (c.unit ? " " + c.unit : "") + (c.suggestion ? " (suggested)" : "");
   }
 
   // ---- examples ----
@@ -259,7 +260,7 @@
   fetch("/api/extract/health").then(function (r) { return r.json(); }).then(function (h) {
     if (h.status !== "ok") throw new Error(h.error || "unavailable");
     $("engine").innerHTML = "";
-    $("engine").append("Engine: ", el("b", "", h.model ? "Rules + trained model" : "Catalog rules"));
+    $("engine").append("Engine: ", el("b", "", h.backend === "hybrid" ? "Hybrid extractor" : "Category-first model"), " · " + h.categories.length + " categories");
   }).catch(function () {
     $("engine").textContent = "Extractor not reachable";
   });
@@ -305,42 +306,42 @@
   function render(data) {
     colorFor = {};
     lastResponse = data;
-    var assertions = data.assertions || [];
-    var roles = data.roles || [];
+    // View rows are a presentation of ONE canonical predictor response.
+    // The server supplies hybrid decisions and their catalog/review evidence.
+    function assertion(entry, accepted) {
+      var op = { Wanted: "eq", Excluded: "ne", "More than": "gt", "Less than": "lt",
+                 "At least": "ge", "At most": "le", Between: "between" }[entry.request_type] || "eq";
+      return { text: entry.text, span: [entry.start, entry.end], family: entry.category || data.category,
+        op: op, status: accepted ? "accepted" : "needs_review",
+        candidates: [{ attribute: entry.attribute || prettyRole(entry.role),
+          value: accepted ? entry.normalized_value : entry.suggested_value, suggestion: !accepted,
+          confidence: entry.confidence, converted: entry.converted,
+          evidence: (entry.evidence || []).concat([entry.normalization, entry.reason, entry.request_type]).filter(function (value, index, all) { return value && all.indexOf(value) === index; }) }]
+          .concat((entry.alternatives || []).map(function (option) {
+            return {attribute: option.attribute, value: option.suggested_value,
+              confidence: option.confidence, evidence: option.evidence};
+          })) };
+    }
+    var assertions = (data.extractions || []).map(function (e) { return assertion(e, true); })
+      .concat((data.review_candidates || []).filter(function (e) { return e.start != null; })
+        .map(function (e) { return assertion(e, false); }));
+    var roles = [];
 
-    var fam = data.family || {};
+    var fam = { name: data.category };
     var line = $("family");
     line.innerHTML = "";
-    var counts = fam.attributes || {};
-    var tally = Object.keys(counts).map(function (n) { return n + " " + counts[n]; }).join(" vs ");
-    if (fam.status === "undefined") {
-      line.append("Main product: ", el("b", "undefined", "Undefined"));
-      var why = (fam.evidence || []).filter(function (e) { return /^main product undefined/.test(e); })[0];
-      if (why) line.append(" · " + why.replace(/^main product undefined: /, ""));
-    } else if (fam.name) {
-      line.append("Main product: ", el("b", "", fam.name));
-      if (fam.mixed) {
-        line.append(" · also " + (fam.also || []).join(", ") + " · " + tally + " attributes");
-      } else {
-        line.append(" · " + (ROUTED[fam.how] || fam.how) +
-          (fam.confidence != null ? " (" + Math.round(fam.confidence * 100) + "%)" : ""));
-      }
+    line.append("Category: ", el("b", data.category ? "" : "undefined", data.category || "Uncertain"));
+    var scores = data.category_scores || {};
+    if (data.category && scores[data.category] != null) line.append(" (evidence share " + scores[data.category].toFixed(3) + ")");
+    line.append(" · " + data.category_reason);
+    if (!data.category) {
+      line.append(el("br"), Object.keys(scores).sort(function (a, b) { return scores[b] - scores[a]; })
+        .map(function (name) { return name + " " + scores[name].toFixed(3); }).join(" · "));
     }
-    if (fam.taxonomy && fam.taxonomy.length) {
-      line.append(el("br"), "Category: ", el("span", "crumbs", fam.taxonomy.join(" \u203A ")));
-      if (fam.read_with) line.append(" \u00B7 read with the " + fam.read_with[fam.read_with.length - 1] + " catalog");
-      var cat = fam.category;
-      if (cat && !cat.confident) {
-        line.append(" (" + Math.round(cat.share * 100) + "% of the categories \u201C" + cat.text +
-          "\u201D names) \u00B7 could also be: " +
-          cat.alternatives.map(function (a) { return a[a.length - 1]; }).join(", "));
-      }
-    }
-    var named = (data.taxonomy || []).map(function (m) {
-      return "\u201C" + m.text + "\u201D \u2192 " + m.path[m.path.length - 1] +
-        (Object.keys(m.families).length ? "" : " (no catalog yet)");
+    line.append(el("br"), data.score_note || "Scores are not calibrated probabilities. Unresolved values need review.");
+    (data.review_candidates || []).filter(function (e) { return e.start == null; }).forEach(function (e) {
+      line.append(el("br"), e.reason);
     });
-    if (named.length) line.append(el("br"), "Query names: " + named.join(", "));
 
     // Parsed query: split the query at every span boundary.
     var marks = assertions.map(function (a) { return { start: a.span[0], end: a.span[1], a: a }; })
@@ -349,7 +350,7 @@
 
     var parsed = $("parsed");
     parsed.innerHTML = "";
-    var q = data.query, pos = 0, i = 0;
+    var q = Array.from(data.query), pos = 0, i = 0;
     function addPlain(text) {
       text.split(/\s+/).filter(Boolean).forEach(function (w) {
         var seg = el("span", "seg miss");
@@ -360,10 +361,10 @@
     }
     marks.forEach(function (m) {
       if (m.start < pos) return;
-      addPlain(q.slice(pos, m.start));
+      addPlain(q.slice(pos, m.start).join(""));
       var seg = el("span", "seg");
       seg.style.setProperty("--i", i++);
-      seg.appendChild(el("span", "word", q.slice(m.start, m.end)));
+      seg.appendChild(el("span", "word", q.slice(m.start, m.end).join("")));
       if (m.a) {
         var top = m.a.candidates[0];
         seg.classList.add("hit", m.a.status);
@@ -377,7 +378,7 @@
       parsed.appendChild(seg);
       pos = m.end;
     });
-    addPlain(q.slice(pos));
+    addPlain(q.slice(pos).join(""));
 
     // Table.
     var rows = $("rows");
@@ -414,7 +415,7 @@
       a.candidates.slice(1).forEach(function (c) {
         var li = el("li");
         li.append("Also possible: ", el("span", "alt", prettyAttr(c.attribute) + " = " + formatValue(c)),
-          " (" + Math.round(c.confidence * 100) + "%)");
+          " (score " + Number(c.confidence || 0).toFixed(3) + ")");
         ul.appendChild(li);
       });
       details.appendChild(ul);
@@ -426,7 +427,7 @@
       var track = el("span"), fill = el("i");
       fill.style.width = Math.round(top.confidence * 100) + "%";
       track.appendChild(fill);
-      bar.append(track, Math.round(top.confidence * 100) + "%");
+      bar.append(track, Number(top.confidence || 0).toFixed(3));
       confTd.appendChild(bar);
       tr.appendChild(confTd);
 
@@ -448,18 +449,15 @@
   function summary(data) {
     return {
       query: data.query,
-      main_product: (data.family || {}).name,
-      attributes: (data.assertions || []).map(function (a) {
-        var top = a.candidates[0];
-        var out = { text: a.text, product: a.family, attribute: prettyAttr(top.attribute), value: top.value };
-        if (top.unit) out.unit = top.unit;
-        if (top.converted) out.converted = top.converted;
-        out.operator = a.op;
-        out.confidence = top.confidence;
-        out.status = a.status;
-        return out;
+      category: data.category,
+      category_reason: data.category_reason,
+      category_scores: data.category_scores,
+      attributes: (data.extractions || []).map(function (entry) {
+        return { text: entry.text, attribute: entry.attribute || prettyRole(entry.role),
+          value: entry.normalized_value, request_type: entry.request_type,
+          confidence: entry.confidence, status: "accepted" };
       }),
-      unmatched: data.unmatched_tokens || []
+      review_candidates: data.review_candidates
     };
   }
 

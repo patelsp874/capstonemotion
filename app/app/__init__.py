@@ -5,25 +5,27 @@
 #   app/db.py       — the SQLAlchemy 2.x engine built from DATABASE_URL (+ degrade logic)
 #   app/items.py    — the sample CRUD blueprint (/api/items)
 #   app/extract_api.py — query attribute extraction (/api/extract)
-#   app/extractor/  — the extractor itself (catalog rules + optional span model)
+#   app/category_backend.py — category-first model and approved dictionary loading
 #
 #   GET /healthz : 200 "ok" — liveness/readiness; the platform chart's probes hit THIS
 #                  path, so it is cheap and DB-independent (stays green with no DATABASE_URL).
 #   GET /health  : JSON alias of /healthz (convenience).
 #   GET /api/health : DB-aware — reports whether DATABASE_URL is configured/reachable.
 #   /api/items   : sample CRUD (see app/items.py); returns 503 until DATABASE_URL is set.
-#   /api/extract : POST {"query": "..."} -> attribute assertions with evidence.
+#   /api/extract : POST {"query": "..."} -> category, extractions, and review candidates.
 from flask import Flask, jsonify
 
 from .db import db_status, ensure_schema
 from .extract_api import bp as extract_bp
 from .items import bp as items_bp
+from .workflow import bp as workflow_bp
 
 __version__ = "0.0.0"
 
 
 def create_app() -> Flask:
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024
 
     @app.get("/")
     def root():
@@ -38,8 +40,8 @@ def create_app() -> Flask:
 
     @app.get("/demo")
     def demo():
-           # Client demo page: a search bar over /api/extract (see app/static/demo.html).
-           return app.send_static_file("demo.html")
+        # Client demo page: a search bar over /api/extract (see app/static/demo.html).
+        return app.send_static_file("demo.html")
 
     
     @app.get("/healthz")
@@ -59,6 +61,7 @@ def create_app() -> Flask:
 
     app.register_blueprint(items_bp)
     app.register_blueprint(extract_bp)
+    app.register_blueprint(workflow_bp)
 
     # Idempotent schema bootstrap so a fresh app works out of the box once DATABASE_URL is
     # set. No-op when unset. For real schema changes use migrations (see migrations/README).

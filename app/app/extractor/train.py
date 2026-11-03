@@ -1,7 +1,10 @@
 """Learn how attribute values are written, from the real dataset. pandas + spaCy."""
 import hashlib, json, math, re, time
 from collections import Counter, defaultdict
+from collections.abc import Mapping, Set
 from pathlib import Path
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 try:
     import pandas as pd
@@ -22,11 +25,57 @@ ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
 _CONFIG = json.loads(CONFIG_PATH.read_text())
 
-# Unit surface -> canonical alias, then alias -> (base unit, factor).
-UNIT_ALIAS = _CONFIG["language"]["unit_spellings"]
-UNIT_BASE = {alias: (base[0], base[1], base[2] if len(base) > 2 else 0.0)
-             for alias, base in _CONFIG["language"]["unit_bases"].items()}
-BOOL_SET = set(_CONFIG["language"]["boolean_values"])
+# Imported lookup objects resolve in the calling request's runtime context.
+# Never mutate process globals when selecting another category or candidate.
+_LANGUAGE_OVERRIDE = ContextVar("hybrid_language_override", default=None)
+
+
+def language():
+    selected = _LANGUAGE_OVERRIDE.get()
+    return selected if selected is not None else _CONFIGS[config_identity()]["language"]
+
+
+@contextmanager
+def use_language(settings):
+    token = _LANGUAGE_OVERRIDE.set(settings)
+    try:
+        yield
+    finally:
+        _LANGUAGE_OVERRIDE.reset(token)
+
+
+class RuntimeMapping(Mapping):
+    def __init__(self, read):
+        self.read = read
+
+    def __getitem__(self, key):
+        return self.read()[key]
+
+    def __iter__(self):
+        return iter(self.read())
+
+    def __len__(self):
+        return len(self.read())
+
+
+class RuntimeSet(Set):
+    def __init__(self, read):
+        self.read = read
+
+    def __contains__(self, item):
+        return item in self.read()
+
+    def __iter__(self):
+        return iter(self.read())
+
+    def __len__(self):
+        return len(self.read())
+
+
+UNIT_ALIAS = RuntimeMapping(lambda: language()["unit_spellings"])
+UNIT_BASE = RuntimeMapping(lambda: {alias: (base[0], base[1], base[2] if len(base) > 2 else 0.0)
+                                   for alias, base in language()["unit_bases"].items()})
+BOOL_SET = RuntimeSet(lambda: set(language()["boolean_values"]))
 
 
 def _merged(shared, override):
@@ -37,24 +86,72 @@ def _merged(shared, override):
     return out
 
 
+_RUNTIME_CONFIG = ContextVar("hybrid_runtime_config", default=CONFIG_PATH)
+_CONFIGS = {CONFIG_PATH: _CONFIG}
+
+
+def config_identity():
+    """The immutable configuration selected for this request or training job."""
+    return _RUNTIME_CONFIG.get()
+
+
+@contextmanager
+def use_runtime(config_path):
+    """Select an immutable extractor configuration without changing other requests."""
+    path = Path(config_path).expanduser().resolve()
+    if path not in _CONFIGS:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(settings.get("families"), dict) or not settings["families"]:
+            raise ValueError("extractor configuration needs at least one category")
+        _CONFIGS[path] = settings
+    token = _RUNTIME_CONFIG.set(path)
+    try:
+        yield
+    finally:
+        _RUNTIME_CONFIG.reset(token)
+
+
 def family_names():
-    return list(_CONFIG["families"])
+    return list(_CONFIGS[config_identity()]["families"])
 
 
 _MERGED = {}
 
 
 def load_config(family=None):
-    name = family or _CONFIG["family"]["default"]
-    if name not in _CONFIG["families"]:
+    path = config_identity()
+    settings = _CONFIGS[path]
+    name = family or settings["family"]["default"]
+    if name not in settings["families"]:
         raise ValueError("unknown product family %r (configured: %s)"
-                         % (name, ", ".join(_CONFIG["families"])))
-    if name not in _MERGED:
-        cfg = _merged({k: v for k, v in _CONFIG.items() if k != "families"},
-                      _CONFIG["families"][name])
-        cfg["families"], cfg["family_name"] = _CONFIG["families"], name
-        _MERGED[name] = cfg
-    return _MERGED[name]
+                         % (name, ", ".join(settings["families"])))
+    key = (path, name)
+    if key not in _MERGED:
+        cfg = _merged({k: v for k, v in settings.items() if k != "families"},
+                      settings["families"][name])
+        cfg["families"], cfg["family_name"] = settings["families"], name
+        cfg["_config_path"] = str(path)
+        # Existing preparation modules join ROOT / path. Absolute paths preserve that
+        # API while resolving each isolated bundle relative to its own configuration.
+        if path != CONFIG_PATH:
+            for field in ("derived_dir", "ner_path", "data_path", "reviewed_values_path"):
+                if cfg.get(field):
+                    cfg[field] = str((path.parent / cfg[field]).resolve())
+            for section, fields in {"family": ("profile_path",),
+                                    "taxonomy": ("profile_path", "source"),
+                                    "gold": ("path", "base_model"),
+                                    "search_log": ("path",),
+                                    "value_rules": ("path",)}.items():
+                if section not in cfg:
+                    continue
+                cfg[section] = dict(cfg[section])
+                for field in fields:
+                    value = cfg[section].get(field)
+                    # A Hugging Face base model identifier is not a local file path.
+                    if value and not (section == "gold" and field == "base_model"):
+                        cfg[section][field] = str((path.parent / value).resolve())
+        _MERGED[key] = cfg
+    return _MERGED[key]
 
 
 def derived_path(cfg, *parts):
@@ -97,9 +194,12 @@ def parse_number(text):
     m = re.fullmatch(r"(?:(\d+)-)?(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)", text)
     if m:
         whole = float(m.group(1)) if m.group(1) else 0.0
-        return whole + float(m.group(2)) / float(m.group(3))
+        denominator = float(m.group(3))
+        value = whole + float(m.group(2)) / denominator if denominator else float("nan")
+        return value if math.isfinite(value) else None
     try:
-        return float(text)
+        value = float(text)
+        return value if math.isfinite(value) else None
     except ValueError:
         return None
 

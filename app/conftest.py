@@ -23,7 +23,8 @@ if str(_HERE) not in sys.path:
 
 
 def _ensure_deps() -> None:
-    if importlib.util.find_spec("flask") and importlib.util.find_spec("sqlalchemy"):
+    if all(importlib.util.find_spec(name) for name in
+           ("flask", "sqlalchemy", "sklearn", "joblib", "openpyxl")):
         return
     req = _HERE / "requirements-dev.txt"
     subprocess.run(

@@ -1,0 +1,41 @@
+{
+  "kind": "Local integration verification; no remote push or deployment",
+  "hybrid_source_commit": "cc798097a3f4d88619f2d27667088bab801205b1",
+  "published_main_base": "070cf9402142202c51650cb7970f6a3d82f7ad1e",
+  "branch": "story/67-merging-code",
+  "local_backup_branch": "backup/pre-hybrid-merge-20261103",
+  "original_local_commit": "62fb2acb14d86a63aff8cafdbc3f1e09fc4ad41d",
+  "checkpoint": {
+    "retained_locally": true,
+    "tracked": false,
+    "sha256": "88e8803cc32ab73e2740a91c466f46b9a616796a5059248d942cd7b5c16991a5",
+    "bytes": 265553068
+  },
+  "preexisting_state_files_verified_unchanged": 20,
+  "tests": {
+    "target": {
+      "passed": 137,
+      "skipped": 1
+    },
+    "source_only_export": {
+      "passed": 137,
+      "skipped": 1
+    },
+    "real_model_engineering_cases": 34
+  },
+  "checks": {
+    "javascript_syntax": "passed",
+    "launcher_syntax": "passed",
+    "touched_python_lint": "passed",
+    "whitespace": "passed",
+    "model_and_instance_excluded_from_source_export": true,
+    "staged_blobs_over_100_MiB": 0,
+    "hybrid_source_unchanged": true
+  },
+  "environment": "Existing project Python 3.12 dependencies; fresh dependency installation and container build not performed",
+  "notes": [
+    "Historical evidence reports remain attributed to their original source snapshots.",
+    "Source-only tests create synthetic checkpoints; the real glove checkpoint must be supplied separately for default demo startup.",
+    "Push only the integration branch; the local backup deliberately retains original unpublished model history."
+  ]
+}

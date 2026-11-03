@@ -1,0 +1,694 @@
+[
+  {
+    "query": "ansell hyflex 11-840 size 9 cut resistant",
+    "attributes": [
+      {
+        "text": "ansell",
+        "attribute": "Brand",
+        "value": "Ansell",
+        "operator": "eq",
+        "confidence": 0.994,
+        "status": "accepted"
+      },
+      {
+        "text": "hyflex",
+        "attribute": "Product Line",
+        "value": "Hyflex",
+        "operator": "eq",
+        "confidence": 0.93,
+        "status": "accepted"
+      },
+      {
+        "text": "9",
+        "attribute": "Glove size",
+        "value": "9",
+        "operator": "eq",
+        "confidence": 0.981,
+        "status": "accepted"
+      },
+      {
+        "text": "cut resistant",
+        "attribute": "Protection Type",
+        "value": "Cut Resistant",
+        "operator": "eq",
+        "confidence": 0.958,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "black nitrile disposable gloves 6 mil xl",
+    "attributes": [
+      {
+        "text": "black",
+        "attribute": "Color",
+        "value": "Black",
+        "operator": "eq",
+        "confidence": 0.99,
+        "status": "accepted"
+      },
+      {
+        "text": "nitrile",
+        "attribute": "Material",
+        "value": "Nitrile",
+        "operator": "eq",
+        "confidence": 0.995,
+        "status": "accepted"
+      },
+      {
+        "text": "disposable",
+        "attribute": "Disposable",
+        "value": "disposable",
+        "operator": "eq",
+        "confidence": 0.991,
+        "status": "needs_review"
+      },
+      {
+        "text": "6 mil",
+        "attribute": "Thickness",
+        "value": 6,
+        "unit": "mil",
+        "operator": "eq",
+        "confidence": 0.962,
+        "status": "needs_review"
+      },
+      {
+        "text": "xl",
+        "attribute": "Glove size",
+        "value": "XL",
+        "operator": "eq",
+        "confidence": 0.99,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "bob dale leather roper gloves large",
+    "attributes": [
+      {
+        "text": "bob dale",
+        "attribute": "Brand",
+        "value": "Bob Dale Gloves",
+        "operator": "eq",
+        "confidence": 0.995,
+        "status": "accepted"
+      },
+      {
+        "text": "leather",
+        "attribute": "Material",
+        "value": "Leather",
+        "operator": "eq",
+        "confidence": 0.988,
+        "status": "accepted"
+      },
+      {
+        "text": "large",
+        "attribute": "Glove size",
+        "value": "Large",
+        "operator": "eq",
+        "confidence": 0.995,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": [
+      "roper"
+    ]
+  },
+  {
+    "query": "showa 282 cold resistant insulated gloves medium",
+    "attributes": [
+      {
+        "text": "showa",
+        "attribute": "Brand",
+        "value": "SHOWA",
+        "operator": "eq",
+        "confidence": 0.992,
+        "status": "accepted"
+      },
+      {
+        "text": "cold resistant",
+        "attribute": "Protection Type",
+        "value": "cold resistant",
+        "operator": "eq",
+        "confidence": 0.982,
+        "status": "needs_review"
+      },
+      {
+        "text": "insulated",
+        "attribute": "Insulated",
+        "value": "insulated",
+        "operator": "eq",
+        "confidence": 0.977,
+        "status": "needs_review"
+      },
+      {
+        "text": "medium",
+        "attribute": "Glove size",
+        "value": "Medium",
+        "operator": "eq",
+        "confidence": 0.994,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "mechanix m-pact impact gloves 2xl",
+    "attributes": [
+      {
+        "text": "mechanix",
+        "attribute": "Brand",
+        "value": "Mechanix Wear",
+        "operator": "eq",
+        "confidence": 0.995,
+        "status": "accepted"
+      },
+      {
+        "text": "m",
+        "attribute": "Glove size",
+        "value": "M",
+        "operator": "eq",
+        "confidence": 0.95,
+        "status": "accepted"
+      },
+      {
+        "text": "-pact",
+        "attribute": "Product Line",
+        "value": "M Pact",
+        "operator": "eq",
+        "confidence": 0.48,
+        "status": "needs_review"
+      },
+      {
+        "text": "impact",
+        "attribute": "Protection Type",
+        "value": "Impact",
+        "operator": "eq",
+        "confidence": 0.981,
+        "status": "accepted"
+      },
+      {
+        "text": "2xl",
+        "attribute": "Glove size",
+        "value": "2 XL",
+        "operator": "eq",
+        "confidence": 0.99,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "hi viz orange winter gloves lg",
+    "attributes": [
+      {
+        "text": "orange",
+        "attribute": "Color",
+        "value": "Orange",
+        "operator": "eq",
+        "confidence": 0.985,
+        "status": "accepted"
+      },
+      {
+        "text": "winter",
+        "attribute": "Protection Type",
+        "value": "cold",
+        "operator": "eq",
+        "confidence": 0.98,
+        "status": "accepted"
+      },
+      {
+        "text": "lg",
+        "attribute": "Glove size",
+        "value": "lg",
+        "operator": "eq",
+        "confidence": 0.351,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": [
+      "hi",
+      "viz"
+    ]
+  },
+  {
+    "query": "latex free powder free exam gloves box of 100",
+    "attributes": [
+      {
+        "text": "latex",
+        "attribute": "Coating",
+        "value": "Latex",
+        "operator": "ne",
+        "confidence": 0.46,
+        "status": "needs_review"
+      },
+      {
+        "text": "powder free",
+        "attribute": "Powder Style",
+        "value": "Powder Free",
+        "operator": "eq",
+        "confidence": 0.68,
+        "status": "needs_review"
+      },
+      {
+        "text": "exam",
+        "attribute": "Application",
+        "value": "exam",
+        "operator": "eq",
+        "confidence": 0.912,
+        "status": "needs_review"
+      },
+      {
+        "text": "100",
+        "attribute": "Glove size",
+        "value": "100",
+        "operator": "eq",
+        "confidence": 0.698,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "non nitrile chemical gloves",
+    "attributes": [
+      {
+        "text": "nitrile",
+        "attribute": "Material",
+        "value": "Nitrile",
+        "operator": "ne",
+        "confidence": 0.992,
+        "status": "accepted"
+      },
+      {
+        "text": "chemical",
+        "attribute": "Protection Type",
+        "value": "chemical",
+        "operator": "eq",
+        "confidence": 0.985,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "nitrile free disposable gloves",
+    "attributes": [
+      {
+        "text": "nitrile",
+        "attribute": "Material",
+        "value": "nitrile",
+        "operator": "ne",
+        "confidence": 0.787,
+        "status": "needs_review"
+      },
+      {
+        "text": "disposable",
+        "attribute": "Disposable",
+        "value": "disposable",
+        "operator": "eq",
+        "confidence": 0.991,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "ansi a6 cut level sleeves",
+    "attributes": [
+      {
+        "text": "ansi",
+        "attribute": "Brand",
+        "value": "ansi",
+        "operator": "eq",
+        "confidence": 0.988,
+        "status": "needs_review"
+      },
+      {
+        "text": "a6",
+        "attribute": "Cut",
+        "value": "A6",
+        "operator": "eq",
+        "confidence": 0.901,
+        "status": "accepted"
+      },
+      {
+        "text": "cut",
+        "attribute": "Protection Type",
+        "value": "Cut",
+        "operator": "eq",
+        "confidence": 0.506,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": [
+      "level"
+    ]
+  },
+  {
+    "query": "magid 15 inch pvc coated gloves",
+    "attributes": [
+      {
+        "text": "15 inch",
+        "attribute": "Knit gauge",
+        "value": 15,
+        "unit": "in",
+        "operator": "eq",
+        "confidence": 0.94,
+        "status": "accepted"
+      },
+      {
+        "text": "pvc",
+        "attribute": "Coating material",
+        "value": "PVC",
+        "operator": "eq",
+        "confidence": 0.58,
+        "status": "needs_review"
+      },
+      {
+        "text": "coated",
+        "attribute": "Features",
+        "value": "coated",
+        "operator": "eq",
+        "confidence": 0.95,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": [
+      "magid"
+    ]
+  },
+  {
+    "query": "pip g-tek maxiflex nitrile palm small",
+    "attributes": [
+      {
+        "text": "pip",
+        "attribute": "Brand",
+        "value": "PIP",
+        "operator": "eq",
+        "confidence": 0.885,
+        "status": "accepted"
+      },
+      {
+        "text": "g-tek",
+        "attribute": "Brand",
+        "value": "G-Tek",
+        "operator": "eq",
+        "confidence": 0.53,
+        "status": "needs_review"
+      },
+      {
+        "text": "maxiflex",
+        "attribute": "Series",
+        "value": "MaxiFlex",
+        "operator": "eq",
+        "confidence": 0.49,
+        "status": "needs_review"
+      },
+      {
+        "text": "nitrile",
+        "attribute": "Material",
+        "value": "Nitrile",
+        "operator": "eq",
+        "confidence": 0.989,
+        "status": "accepted"
+      },
+      {
+        "text": "palm",
+        "attribute": "Coating coverage",
+        "value": "Palm",
+        "operator": "eq",
+        "confidence": 0.87,
+        "status": "accepted"
+      },
+      {
+        "text": "small",
+        "attribute": "Glove size",
+        "value": "Small",
+        "operator": "eq",
+        "confidence": 0.994,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "goatskin tig welding gloves x-large",
+    "attributes": [
+      {
+        "text": "goatskin",
+        "attribute": "Material",
+        "value": "goatskin",
+        "operator": "eq",
+        "confidence": 0.991,
+        "status": "needs_review"
+      },
+      {
+        "text": "tig welding",
+        "attribute": "Application",
+        "value": "Mig Welding",
+        "operator": "eq",
+        "confidence": 0.731,
+        "status": "needs_review"
+      },
+      {
+        "text": "x-large",
+        "attribute": "Glove size",
+        "value": "X-Large",
+        "operator": "eq",
+        "confidence": 0.963,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "electrical rubber insulating gloves class 2 size 10",
+    "attributes": [
+      {
+        "text": "electrical",
+        "attribute": "Protection Type",
+        "value": "electrical",
+        "operator": "eq",
+        "confidence": 0.863,
+        "status": "needs_review"
+      },
+      {
+        "text": "rubber",
+        "attribute": "Material",
+        "value": "rubber",
+        "operator": "eq",
+        "confidence": 0.989,
+        "status": "needs_review"
+      },
+      {
+        "text": "insulating",
+        "attribute": "Protection Type",
+        "value": "insulating",
+        "operator": "eq",
+        "confidence": 0.618,
+        "status": "needs_review"
+      },
+      {
+        "text": "2",
+        "attribute": "En 388 Puncture Resistance Level",
+        "value": "2",
+        "operator": "eq",
+        "confidence": 0.48,
+        "status": "needs_review"
+      },
+      {
+        "text": "10",
+        "attribute": "Glove size",
+        "value": "10",
+        "operator": "eq",
+        "confidence": 0.989,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": [
+      "class"
+    ]
+  },
+  {
+    "query": "blue nitirle glovs medum",
+    "attributes": [
+      {
+        "text": "blue",
+        "attribute": "Color",
+        "value": "Blue",
+        "operator": "eq",
+        "confidence": 0.987,
+        "status": "accepted"
+      },
+      {
+        "text": "nitirle",
+        "attribute": "Material",
+        "value": "Nitrile",
+        "operator": "eq",
+        "confidence": 0.93,
+        "status": "needs_review"
+      },
+      {
+        "text": "glovs",
+        "attribute": "Color",
+        "value": "glovs",
+        "operator": "eq",
+        "confidence": 0.505,
+        "status": "needs_review"
+      },
+      {
+        "text": "medum",
+        "attribute": "Glove size",
+        "value": "medum",
+        "operator": "eq",
+        "confidence": 0.651,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "milwaukee demolition gloves",
+    "attributes": [
+      {
+        "text": "milwaukee",
+        "attribute": "Brand",
+        "value": "Milwaukee",
+        "operator": "eq",
+        "confidence": 0.98,
+        "status": "accepted"
+      },
+      {
+        "text": "demolition",
+        "attribute": "Application",
+        "value": "demolition",
+        "operator": "eq",
+        "confidence": 0.419,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "hexarmor 4041 needlestick resistant",
+    "attributes": [
+      {
+        "text": "hexarmor",
+        "attribute": "Brand",
+        "value": "HexArmor",
+        "operator": "eq",
+        "confidence": 0.994,
+        "status": "accepted"
+      },
+      {
+        "text": "resistant",
+        "attribute": "Protection Type",
+        "value": "resistant",
+        "operator": "eq",
+        "confidence": 0.934,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": [
+      "needlestick"
+    ]
+  },
+  {
+    "query": "kimtech purple nitrile 12 in",
+    "attributes": [
+      {
+        "text": "kimtech",
+        "attribute": "Brand",
+        "value": "kimtech",
+        "operator": "eq",
+        "confidence": 0.988,
+        "status": "needs_review"
+      },
+      {
+        "text": "purple",
+        "attribute": "Color",
+        "value": "Purple",
+        "operator": "eq",
+        "confidence": 0.983,
+        "status": "accepted"
+      },
+      {
+        "text": "nitrile",
+        "attribute": "Material",
+        "value": "Nitrile",
+        "operator": "eq",
+        "confidence": 0.994,
+        "status": "accepted"
+      },
+      {
+        "text": "12 in",
+        "attribute": "Thickness",
+        "value": 12,
+        "unit": "in",
+        "operator": "eq",
+        "confidence": 0.781,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": []
+  },
+  {
+    "query": "touchscreen fleece lined work gloves",
+    "attributes": [
+      {
+        "text": "fleece",
+        "attribute": "Material",
+        "value": "fleece",
+        "operator": "eq",
+        "confidence": 0.411,
+        "status": "needs_review"
+      },
+      {
+        "text": "lined",
+        "attribute": "Features",
+        "value": "lined",
+        "operator": "eq",
+        "confidence": 0.896,
+        "status": "needs_review"
+      }
+    ],
+    "unmatched": [
+      "touchscreen"
+    ]
+  },
+  {
+    "query": "MCR SAFETY 9672 NINJA ICE XXL",
+    "attributes": [
+      {
+        "text": "MCR SAFETY",
+        "attribute": "Brand",
+        "value": "MCR Safety",
+        "operator": "eq",
+        "confidence": 0.995,
+        "status": "accepted"
+      },
+      {
+        "text": "NINJA",
+        "attribute": "Series",
+        "value": "Ninja",
+        "operator": "eq",
+        "confidence": 0.63,
+        "status": "needs_review"
+      },
+      {
+        "text": "XXL",
+        "attribute": "Glove size",
+        "value": "XXL",
+        "operator": "eq",
+        "confidence": 0.988,
+        "status": "accepted"
+      }
+    ],
+    "unmatched": [
+      "ICE"
+    ]
+  }
+]

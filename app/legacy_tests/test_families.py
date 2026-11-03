@@ -83,20 +83,8 @@ def test_a_quantity_reaches_the_catalog_through_unit_conversion(query, value, un
     assert bore["candidates"][0]["converted"] == {"value": value, "unit": unit}
 
 
-def test_api_reports_family_and_refuses_unknown_ones(client):
-    resp = client.post("/api/extract", json={"query": "bearing without snap ring"})
-    assert resp.status_code == 200
-    assert resp.get_json()["family"]["name"] == "bearings"
-
-    resp = client.get("/api/extract?query=gloves&family=forklifts")
-    assert resp.status_code == 400
-    assert "bearings" in resp.get_json()["families"]
-
-
-def test_api_health_lists_trained_families(client):
-    body = client.get("/api/extract/health").get_json()
-    assert sorted(body["families"]) == sorted(family_names())
-    assert set(body["models"]) == set(family_names())
+# Serving/API coverage now lives in test_category_api.py. The remaining tests
+# exercise the historical offline extractor, which is not called by Flask.
 
 
 def test_temperature_converts_with_its_offset():

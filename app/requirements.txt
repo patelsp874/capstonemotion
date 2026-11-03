@@ -1,21 +1,10 @@
-# Runtime dependencies (baked into the image — see Dockerfile).
-# Pinned for reproducible builds; bump deliberately.
+# Serving and category-first training dependencies. Match the current trusted model.
 Flask==3.1.3
 gunicorn==23.0.0
 SQLAlchemy==2.0.36
-# Pure-Python MySQL driver — no system libs / compiler, so the image stays slim and
-# apt-free. The MySQL DSN is mysql+pymysql://user:pass@host:3306/db (see app/db.py).
 PyMySQL==1.1.1
-
-# --- query attribute extraction (app/extractor) ---------------------------------
-# The catalog rules layer. spaCy needs its English model as an explicit dependency;
-# it is a wheel, not a pip package name, so it is pinned by URL.
-pandas==3.0.5
 openpyxl==3.1.5
-spacy==3.8.16
-RapidFuzz==3.14.6
-en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.14.0+cpu
-transformers==5.17.0
+scikit-learn==1.9.1
+joblib==1.6.0
+numpy==2.5.3
+scipy==1.18.1

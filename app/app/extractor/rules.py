@@ -3,7 +3,7 @@ import bisect, json, math, re, sys, threading
 
 from .train import (UNIT_ALIAS, UNIT_BASE, _canonicalize, artifact_path, cli_family,
                    from_base, key_of, load_config, load_dictionary, make_nlp,
-                   parse_number, quantity_of)
+                   parse_number, quantity_of, language, use_language, RuntimeSet)
 
 try:
     from rapidfuzz import process
@@ -15,20 +15,14 @@ from spacy.matcher import PhraseMatcher
 from spacy.util import filter_spans
 
 NLP = make_nlp()
-UNIT_SURFACES = sorted(UNIT_ALIAS)
-# Only repair toward units long enough that a single edit is real evidence; 'ea', 'ct'
-# and bare size letters are ordinary tokens in this domain, not misspelled units.
-REPAIRABLE_UNITS = [u for u in UNIT_SURFACES if len(u) >= 3]
 
 # Matched against lemmas as well as surface forms, so "doesn't" ("n't" -> "not") and
 # "excludes" ("exclude") are covered without listing every inflection.
 # The words that mark an operator rather than a value. Vocabulary lives in config so it
 # can be extended without touching the logic that uses it; the inversion table below is
 # logic, not vocabulary, and stays here.
-LANGUAGE = load_config()["language"]
-NEGATORS = set(LANGUAGE["negators"])
-OPERATOR_WORDS = NEGATORS | set(LANGUAGE["operator_words"])
-COMPARATORS = [(pattern, op) for pattern, op in LANGUAGE["comparators"]]
+NEGATORS = RuntimeSet(lambda: set(language()["negators"]))
+OPERATOR_WORDS = RuntimeSet(lambda: set(language()["negators"]) | set(language()["operator_words"]))
 INVERTED = {"gt": "le", "lt": "ge", "ge": "lt", "le": "gt"}
 
 def _is_negator(token):
@@ -64,7 +58,7 @@ def _op_for(doc, span):
                   or (after[0].text == "-" and len(after) > 1 and after[1].lower_ == "free")):
         return "ne"
     window = " ".join(t.lower_ for t in before[-3:])
-    for pattern, op in COMPARATORS:
+    for pattern, op in language()["comparators"]:
         found = re.search(pattern, window)
         if not found:
             continue
@@ -384,7 +378,7 @@ class Rules:
                 continue
             if len(token.norm_) < 3 or token.norm_ in self.forms:
                 continue
-            hit = process.extractOne(token.norm_, REPAIRABLE_UNITS, scorer=OSA.distance,
+            hit = process.extractOne(token.norm_, [unit for unit in UNIT_ALIAS if len(unit) >= 3], scorer=OSA.distance,
                                      score_cutoff=1)
             if hit:
                 token.norm_ = UNIT_ALIAS[hit[0]]
@@ -525,6 +519,10 @@ class Rules:
         return [s for s in spans if id(s[0]) in keep]
 
     def extract(self, query):
+        with use_language(self.cfg["language"]):
+            return self._extract(query)
+
+    def _extract(self, query):
         doc = NLP(query)
         lemmas = {t.lemma_.lower() for t in doc}
         found = sorted(self._candidate_spans(doc), key=lambda s: s[0].start)
@@ -566,11 +564,13 @@ _LOCK = threading.Lock()
 
 
 def for_family(family=None):
-    name = load_config(family)["family_name"]
+    cfg = load_config(family)
+    name = (cfg["_config_path"], str(artifact_path(cfg).resolve()))
     if name not in _LOADED:
         with _LOCK:
             if name not in _LOADED:
-                _LOADED[name] = Rules(name)
+                with use_language(cfg["language"]):
+                    _LOADED[name] = Rules(cfg["family_name"])
     return _LOADED[name]
 
 

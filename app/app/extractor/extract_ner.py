@@ -6,19 +6,26 @@ never loads torch, and a deployment without weights answers `available() is Fals
 instead of failing to boot. The hybrid falls back to the catalog rules in that case.
 """
 import json
+from collections import OrderedDict
 import sys
 import threading
 
 from .gold import ner_dir
 from .train import cli_family, load_config
 
-_STATE = {}
+_STATE = OrderedDict()
+MAX_CACHED_MODELS = 4
 _LOCK = threading.Lock()
 
 
 def available(family=None):
     """True when a trained model is present on disk and torch can be imported."""
-    if not (ner_dir(load_config(family)) / "config.json").exists():
+    cfg = load_config(family)
+    if "ner_path" in cfg and not cfg["ner_path"]:
+        return False
+    directory = ner_dir(cfg)
+    if not all((directory / name).is_file() for name in
+               ("config.json", "tokenizer.json", "model.safetensors")):
         return False
     try:
         import torch  # noqa: F401
@@ -31,13 +38,15 @@ def available(family=None):
 def _load(family):
     """Load once, on first prediction, so import stays cheap and torch stays optional."""
     cfg = load_config(family)
-    name = cfg["family_name"]
-    if name in _STATE:
-        return _STATE[name]
+    name = str(ner_dir(cfg).resolve())
     with _LOCK:
         if name not in _STATE:
             _STATE[name] = _read(cfg)
-    return _STATE[name]
+        _STATE.move_to_end(name)
+        result = _STATE[name]
+        while len(_STATE) > MAX_CACHED_MODELS:
+            _STATE.popitem(last=False)
+        return result
 
 
 def _read(cfg):
@@ -48,11 +57,11 @@ def _read(cfg):
             "    python -m app.extractor.train_ner --family %s" % (directory, name))
     import torch
     from transformers import AutoModelForTokenClassification, AutoTokenizer
-    model = AutoModelForTokenClassification.from_pretrained(directory)
+    model = AutoModelForTokenClassification.from_pretrained(directory, local_files_only=True)
     model.eval()
-    return {"torch": torch, "tokenizer": AutoTokenizer.from_pretrained(directory),
+    return {"torch": torch, "tokenizer": AutoTokenizer.from_pretrained(directory, local_files_only=True),
             "model": model,
-            "max_tokens": cfg.get("gold", {}).get("max_query_tokens"),
+            "max_tokens": cfg.get("gold", {}).get("max_query_tokens", 128),
             "id2tag": {int(i): t for i, t in model.config.id2label.items()}}
 
 
@@ -77,9 +86,22 @@ def _runs(offsets, tags, probs, best):
     return spans
 
 
+def input_warning(query, family=None):
+    """Explain a query that cannot fit the model, rather than accepting a prefix."""
+    if not available(family):
+        return None
+    state = _load(family)
+    limit = state["max_tokens"] or state["tokenizer"].model_max_length
+    count = len(state["tokenizer"](query, truncation=False)["input_ids"])
+    if count > limit:
+        return ("Query has %d model tokens, exceeding the DistilBERT limit of %d; "
+                "catalog fallback was used and the full query needs review." % (count, limit))
+    return None
+
+
 def predict(query, family=None, min_confidence=0.0):
     """[{span, text, attribute, confidence}] -- empty when no model is deployed."""
-    if not available(family):
+    if not available(family) or input_warning(query, family):
         return []
     state = _load(family)
     with state["torch"].no_grad():

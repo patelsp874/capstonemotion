@@ -4,7 +4,11 @@ The model decides WHICH attribute a span is; the catalog supplies the normalized
 the count evidence, the operators and typo repair. Spans the model does not claim fall
 back to the catalog path entirely.
 """
-import json, re, sys, threading
+import json
+import re
+import sys
+import threading
+from collections import OrderedDict
 
 from spacy.lang.en.stop_words import STOP_WORDS
 
@@ -15,7 +19,7 @@ from . import rules
 from . import taxonomy as taxonomy_module
 from . import value_rules
 from .train import (artifact_path, canon, cli_family, derived_path, family_names,
-                    load_config)
+                    load_config, use_language)
 
 _brand_enabled = load_config()["brand"]["enabled"]
 
@@ -49,13 +53,17 @@ class Engine:
         self.rules = rules.for_family(family)
         self.cfg = self.rules.cfg
         self.family = self.rules.family
-        self.attribute_labels = set(self.rules.model["attributes"])
+        self.attribute_labels = set(self.rules.model["attributes"]) | set(self.cfg.get("reviewed_attributes", []))
         self.synonyms = self.rules.model["synonyms"]
         self.brand_vocabulary = brand_module.load(self.cfg)
         self.brand_role = self.cfg["brand"]["token_type"]
         self.brand_attribute = self.cfg["brand"]["attribute"]
-        self.defer_to_catalog = self.cfg["model"]["defer_to_catalog"]
+        self.defer_to_catalog = self.cfg.get("model", {}).get("defer_to_catalog", False)
         self.values = value_rules.Normalizer(value_rules.load(self.cfg))
+        reviewed_path = self.cfg.get("reviewed_values_path")
+        self.reviewed = json.loads(open(reviewed_path, encoding="utf-8").read()) if reviewed_path else {"attributes": {}, "roles": {}}
+        if self.reviewed.get("format_version", 1) != 1:
+            raise ValueError("unsupported reviewed normalization format")
         booleans = derived_path(self.cfg, self.cfg["dictionary"]["boolean_path"])
         self.booleans = set(json.loads(booleans.read_text())) if booleans.exists() else set()
         self.designations = self._usable_designations()
@@ -150,6 +158,23 @@ class Engine:
                 "candidates": [candidate], "attested": attested}
 
     def _brand_assertion(self, span, confidence):
+        """None when the span is better handled elsewhere, or is not resolvable at all.
+
+        A word the catalog can still reach is not an unknown brand: 'jeresey' is a misspelled
+        knit material, and asserting it verbatim was the largest single error on both years
+        of the search log.
+        """
+        reviewed = self.reviewed.get("roles", {}).get("BRAND", {}).get(self._lookup_key(span.text))
+        if reviewed:
+            values = reviewed["values"]
+            evidence = ["brand normalization from human-reviewed query annotations"]
+            assertion = self._assertion(span, self.brand_attribute, values[0] if len(values) == 1 else span.text,
+                                        confidence, evidence, self._status(confidence) if len(values) == 1 else "needs_review",
+                                        "reviewed_brand", attested=len(values) == 1)
+            if len(values) > 1:
+                assertion["candidates"][0]["reviewed_value_options"] = values
+                evidence.append("conflicting reviewed brand values")
+            return assertion
         fallback = (self.cfg["brand"]["surface_fallback"]
                     and not self._reaches_the_catalog(span.text))
         name, how = brand_module.resolve(self.brand_vocabulary, span.text, fallback)
@@ -174,6 +199,25 @@ class Engine:
         return attribute, entry["display"], known[attribute]
 
     def _attribute_assertion(self, span, text, attribute, confidence, require_catalog=False):
+        key = self._lookup_key(text)
+        approved = self.reviewed.get("attributes", {}).get(attribute, {}).get(key)
+        if approved:
+            matches = [(name, forms[key]) for name, forms in self.reviewed.get("attributes", {}).items() if key in forms]
+            if len(matches) > 1:
+                return self._reviewed_assertion(span, key, matches)
+            values = approved["values"]
+            evidence = ["human-reviewed normalization from %d signed annotation(s); no catalog occurrence count inferred"
+                        % len(approved.get("sources", []))]
+            if len(values) == 1:
+                assertion = self._assertion(span, attribute, values[0], confidence, evidence,
+                                            self._status(confidence), "reviewed_model", key=key)
+                assertion["candidates"][0]["reviewed_normalized_value"] = values[0]
+                return assertion
+            evidence.append("conflicting reviewed values: %s" % ", ".join(values))
+            assertion = self._assertion(span, attribute, span.text, confidence, evidence,
+                                        "needs_review", "reviewed_model", key=key, attested=False)
+            assertion["candidates"][0]["reviewed_value_options"] = values
+            return assertion
         key, value, count, repaired = self._catalog_entry(text, attribute)
         evidence = ["model predicted %s (confidence %.2f)" % (attribute, confidence)]
         overruled = False
@@ -219,32 +263,42 @@ class Engine:
             key, value, count, repaired = self._catalog_entry(reading["text"], attribute)
             if not count or repaired:
                 return
-            chosen = {"attribute": attribute, "value": value, "confidence": confidence,
-                      "evidence": ["'%s' under %s in %s train rows"
-                                   % (key, attribute, format(count, ","))]}
-            quantity = rules.quantity_of(key)
-            if quantity and quantity[2]:
-                chosen.update(self.rules.quantity_fields(attribute, quantity))
+            # An alternative outside top_k has no retained catalogue score.
+            # Preserve the catalogue ranking rather than relabel a model score
+            # as catalogue confidence; expose the disagreement for review.
+            first = dict(candidates[0], evidence=list(candidates[0]["evidence"]) + [
+                note, "model-selected attribute is outside the retained catalogue alternatives"])
+            reading["candidates"] = [first] + candidates[1:]
+            if reading["status"] == "accepted":
+                reading["status"] = "needs_review"
+            return
         if chosen is candidates[0]:
             return
         chosen = dict(chosen, evidence=list(chosen["evidence"]) + [note])
         rest = [c for c in candidates if c["attribute"] != attribute]
         reading["candidates"] = ([chosen] + rest)[: self.cfg["top_k"]]
+        if (reading["status"] == "accepted"
+                and min(confidence, chosen["confidence"]) < self.cfg["accept_threshold"]):
+            reading["status"] = "needs_review"
 
-    def _model_pass(self, doc, query, taken, rule_assertions=()):
+    def _model_pass(self, doc, query, taken, warnings=None, rule_assertions=()):
         assertions, roles, votes = [], [], {}
+        warnings = warnings if warnings is not None else []
         for prediction in model.predict(query, self.family):
             span = doc.char_span(*prediction["span"], alignment_mode="expand")
             if span is None or _skip(span, taken):
                 continue
+            partial = [span.start_char, span.end_char] != prediction["span"]
             confidence = prediction["confidence"]
+            if confidence < self.cfg["review_threshold"]:
+                continue  # weak model guesses must not suppress the catalog fallback
             attribute = self.rules.dict.get(prediction["attribute"], prediction["attribute"])
             is_brand = _brand_enabled and attribute == self.brand_role
-
-            if self.defer_to_catalog:
-                covered = [r for r in rule_assertions if _overlaps(prediction, r)
-                           and not (is_brand and r["candidates"][0]["attribute"]
-                                    == self.brand_attribute)]
+            # Preserve partial predictions as exact review evidence; they cannot
+            # steer a complete catalogue phrase or take ownership of its token.
+            if self.defer_to_catalog and not partial:
+                covered = [reading for reading in rule_assertions if _overlaps(prediction, reading)
+                           and not (is_brand and reading["candidates"][0]["attribute"] == self.brand_attribute)]
                 if covered:
                     if len(covered) == 1 and attribute in self.attribute_labels:
                         best = votes.get(id(covered[0]))
@@ -253,21 +307,40 @@ class Engine:
                     continue
 
             if attribute in self.attribute_labels:
-                assertion = self._attribute_assertion(span, prediction["text"], attribute,
-                                                      confidence, self.defer_to_catalog)
-                if assertion is None:
+                item = self._attribute_assertion(span, prediction["text"], attribute, confidence, self.defer_to_catalog and not partial)
+                if item is None:
                     continue
-                assertions.append(assertion)
-            elif is_brand:
+                assertions.append(item)
+            elif _brand_enabled and attribute == self.brand_role:
                 brand = self._brand_assertion(span, confidence)
                 if brand is None:
                     continue
-                assertions.append(brand)
-            else:
-                roles.append({"span": [span.start_char, span.end_char], "text": span.text,
-                              "role": attribute, "confidence": confidence})
-                if self.defer_to_catalog:
+                item = brand
+                assertions.append(item)
+            elif attribute in {"BRAND", "CATEGORY", "IDENTIFIER", "PRODUCT_TYPE", "PART_NUMBER", "PRODUCT_LINE", "PACK_QUANTITY", "OTHER"}:
+                role = {"span": [span.start_char, span.end_char], "text": span.text,
+                        "_tokens": (span.start, span.end),
+                        "role": attribute, "confidence": confidence, "status": self._status(confidence)}
+                identity = {"CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}.get(attribute, attribute)
+                normalized = self.reviewed.get("roles", {}).get(identity, {}).get(self._lookup_key(span.text))
+                if normalized:
+                    if len(normalized["values"]) == 1:
+                        role["normalized_value"] = normalized["values"][0]
+                        role["normalization"] = "human-reviewed role normalization"
+                    else:
+                        role.update(status="needs_review", reviewed_value_options=normalized["values"])
+                item = role
+                roles.append(item)
+                if (self.defer_to_catalog or confidence < self.cfg["accept_threshold"]) and not partial:
                     continue
+            else:
+                warnings.append("Model label %s is outside this category's approved attributes and roles; catalog fallback was retained." % attribute)
+                continue
+            if partial:
+                item.update(span=list(prediction["span"]), text=prediction["text"], status="needs_review")
+                item["attested"] = False
+                warnings.append("Model span %r falls inside a token; its exact boundary is retained for review." % prediction["text"])
+                continue
             taken.update(range(span.start, span.end))
         for reading, confidence, attribute in votes.values():
             self._steer(reading, attribute, confidence)
@@ -290,6 +363,47 @@ class Engine:
                             % (name, self.brand_attribute, format(count, ","))]
                 found.append(self._assertion(span, self.brand_attribute, name, confidence,
                                              evidence, self._status(confidence), "brand"))
+                taken.update(range(span.start, span.end))
+        return found
+
+    def _reviewed_assertion(self, span, key, matches):
+        ambiguous = len(matches) != 1 or len(matches[0][1]["values"]) != 1
+        candidates = []
+        for attribute, record in matches:
+            for value in record["values"]:
+                candidate = {"attribute": attribute, "value": value,
+                                   "reviewed_normalized_value": value,
+                                   "confidence": self.cfg["accept_threshold"],
+                                   "evidence": ["exact human-reviewed normalization; not a catalog occurrence count"]}
+                quantity = rules.quantity_of(key)
+                if quantity and quantity[2]:
+                    candidate.update(self.rules.quantity_fields(attribute, quantity))
+                candidates.append(candidate)
+        if ambiguous:
+            for candidate in candidates:
+                candidate["evidence"].append("multiple reviewed attributes or values require resolution")
+        assertion = {"span": [span.start_char, span.end_char], "text": span.text,
+                     "_tokens": (span.start, span.end), "op": "eq", "source": "reviewed_value",
+                     "status": "needs_review" if ambiguous else "accepted", "attested": True,
+                     "candidates": candidates}
+        return assertion
+
+    def _reviewed_pass(self, doc, taken):
+        """Exact reviewed phrases supplement model recall without claiming catalog counts."""
+        forms = self.reviewed.get("attributes", {})
+        width = max((len(key.split()) for values in forms.values() for key in values), default=0)
+        found = []
+        for size in range(min(width, len(doc)), 0, -1):
+            for start in range(len(doc) - size + 1):
+                span = doc[start:start + size]
+                if _skip(span, taken):
+                    continue
+                key = rules.key_of(span)
+                matches = [(attribute, values[key]) for attribute, values in forms.items() if key in values]
+                if not matches:
+                    continue
+                assertion = self._reviewed_assertion(span, key, matches)
+                found.append(assertion)
                 taken.update(range(span.start, span.end))
         return found
 
@@ -361,40 +475,52 @@ class Engine:
             start, end = assertion["_tokens"]
             key = rules.key_of(doc[start:end])
             ordered.append((start, end, bool(rules.quantity_of(key)), key))
-        negated = self.rules._negation_scope(doc, ordered)
+        negated = self.rules._negation_scope(doc, sorted(ordered))
         for assertion in assertions:
             start, end = assertion.pop("_tokens")
             operator = rules._op_for(doc, doc[start:end])
+            if (assertion.get("source") == "designation" or assertion.get("role") in {"IDENTIFIER", "PART_NUMBER"}) and operator == "between":
+                operator = "eq"  # 6205-2RS is a code; explicit exclusions still apply.
             assertion["op"] = "ne" if operator == "eq" and start in negated else operator
 
     def extract(self, query, use_model=True):
+        with use_language(self.cfg["language"]):
+            return self._extract(query, use_model)
+
+    def _extract(self, query, use_model=True):
         doc = rules.NLP(query)
         self.rules._repair_unit_norms(doc)
         taken = set()
 
-        has_model = use_model and model.available(self.family)
+        warning = model.input_warning(query, self.family) if use_model else None
+        has_model = use_model and model.available(self.family) and not warning
         designations = self._designation_pass(doc, query, taken)
+        warnings = [warning] if warning else []
         rule_assertions = self.rules.extract(query)["assertions"]
-        assertions, roles = self._model_pass(doc, query, taken, rule_assertions) \
-            if has_model else ([], [])
+        assertions, roles = self._model_pass(doc, query, taken, warnings, rule_assertions) \
+            if use_model and not warning else ([], [])
         assertions = designations + assertions
-        if _brand_enabled and (not has_model or self.defer_to_catalog) \
-                and self.cfg["brand"]["vocabulary_pass"]:
+        assertions += self._reviewed_pass(doc, taken)
+        if _brand_enabled and (not has_model or self.defer_to_catalog) and self.cfg["brand"]["vocabulary_pass"]:
             assertions += self._vocabulary_brand_pass(doc, taken)
         assertions += self._catalog_pass(doc, rule_assertions, taken)
         assertions += self._allowed_pass(doc, taken)
         assertions.sort(key=lambda a: a["span"])
 
-        self._apply_operators(doc, assertions)
+        self._apply_operators(doc, assertions + roles)
         self._apply_value_rules(assertions)
 
         if self.defer_to_catalog:
-            roles = [r for r in roles if not any(_overlaps(r, a) for a in assertions)]
+            roles = [role for role in roles if role.get("attested") is False
+                     or not any(_overlaps(role, assertion) for assertion in assertions)]
             for role in roles:
+                if role.get("attested") is False or role["confidence"] < self.cfg["accept_threshold"]:
+                    continue
                 span = doc.char_span(*role["span"], alignment_mode="expand")
                 taken.update(range(span.start, span.end))
         roles.sort(key=lambda role: role["span"])
         return {"query": query, "engine": "hybrid" if has_model else "rules",
+                "warnings": warnings,
                 "assertions": assertions, "roles": roles,
                 "unmatched_tokens": [t.text for t in doc
                                      if t.i not in taken and not t.is_punct
@@ -403,17 +529,22 @@ class Engine:
                                      and not rules._is_negator(t)]}
 
 
-_ENGINES = {}
+_ENGINES = OrderedDict()
 _LOCK = threading.Lock()
 
 
 def engine(family=None):
-    name = load_config(family)["family_name"]
-    if name not in _ENGINES:
-        with _LOCK:
-            if name not in _ENGINES:
-                _ENGINES[name] = Engine(name)
-    return _ENGINES[name]
+    cfg = load_config(family)
+    name = (cfg["_config_path"], cfg["family_name"])
+    with _LOCK:
+        if name not in _ENGINES:
+            with use_language(cfg["language"]):
+                _ENGINES[name] = Engine(cfg["family_name"])
+        _ENGINES.move_to_end(name)
+        result = _ENGINES[name]
+        while len(_ENGINES) > 8:
+            _ENGINES.popitem(last=False)
+        return result
 
 
 def trained_families():
@@ -431,15 +562,35 @@ def _classify(query):
 
 def _mentions(query, trained):
     tree = taxonomy_module.load()
-    if tree is None:
-        return []
-    nodes = {n: taxonomy_module.family_node(n) for n in trained}
+    nodes = {name: taxonomy_module.family_node(name) for name in trained}
     found = []
-    for mention in tree.mentions(query):
-        related = {n: taxonomy_module.relation(mention["path"], node)
-                   for n, node in nodes.items() if node and mention["confident"]}
-        found.append(dict(mention, families={n: r for n, r in related.items() if r}))
-    return found
+    for mention in tree.mentions(query) if tree else []:
+        related = {name: taxonomy_module.relation(mention["path"], node)
+                   for name, node in nodes.items() if node and mention["confident"]}
+        found.append(dict(mention, families={name: relation for name, relation in related.items() if relation}))
+    # Category labels/aliases are configuration, so a new approved catalog can be
+    # demonstrated without adding a product noun to inference source code.
+    words = [(match, family_module.tokenize(match.group())) for match in re.finditer(family_module.TOKEN.pattern, query, re.I)]
+    normalized = [tokens[0] if tokens else "" for _, tokens in words]
+    configured = []
+    for name in trained:
+        cfg = load_config(name)
+        labels = [cfg.get("display_name", "")] + cfg.get("category_aliases", [])
+        for label in labels:
+            parts = family_module.tokenize(label)
+            if not parts:
+                continue
+            for index in range(len(words) - len(parts) + 1):
+                if normalized[index:index + len(parts)] != parts:
+                    continue
+                start, end = words[index][0].start(), words[index + len(parts) - 1][0].end()
+                configured.append({"text": query[start:end], "span": [start, end],
+                                   "path": nodes[name] or [cfg["display_name"]], "how": "configured category name",
+                                   "share": 1.0, "confident": True, "alternatives": [], "families": {name: "same"}})
+    found = [mention for mention in found if mention["families"] or not any(
+             mention["span"][0] < explicit["span"][1] and explicit["span"][0] < mention["span"][1]
+             for explicit in configured)]
+    return sorted(found + configured, key=lambda item: item["span"])
 
 
 def _category(mentions):
@@ -554,7 +705,7 @@ def _overlaps(a, b):
 
 
 def _tagged(result, name):
-    for assertion in result["assertions"]:
+    for assertion in result["assertions"] + result["roles"]:
         assertion["family"] = name
     return result
 
@@ -580,7 +731,7 @@ def _local_shares(query, span, shares):
     return local or shares
 
 
-def _merge(query, readings, shares):
+def _merge(query, readings, shares, mentioned=()):
     floor = load_config()["family"]["secondary_min_share"]
     pool = []
     units = _units(readings)
@@ -590,6 +741,8 @@ def _merge(query, readings, shares):
             unit = assertion["candidates"][0].get("unit")
             local = 1.0 if unit and unit in units[name] - foreign else \
                 _local_shares(query, assertion["span"], shares).get(name, 0.0)
+            if len(mentioned) == 1 and name in mentioned:
+                local = 1.0  # An explicit category name must not lose its own overlapping values.
             if local < floor:
                 continue
             weight = assertion["candidates"][0]["confidence"] * local
@@ -601,10 +754,10 @@ def _merge(query, readings, shares):
         if not any(_overlaps(assertion, k) for k in kept):
             kept.append(dict(assertion, family=name))
     roles = []
-    for reading in readings.values():
+    for name, reading in readings.items():
         for role in reading["roles"]:
             if not any(_overlaps(role, k) for k in kept + roles):
-                roles.append(role)
+                roles.append(dict(role, family=name))
 
     owned = kept + roles
     doc = rules.NLP(query)
@@ -615,6 +768,7 @@ def _merge(query, readings, shares):
     engines = {reading["engine"] for reading in readings.values()}
     return {"query": query, "engine": "hybrid" if "hybrid" in engines else "rules",
             "assertions": sorted(kept, key=lambda a: a["span"]),
+            "warnings": sorted({w for reading in readings.values() for w in reading.get("warnings", [])}),
             "roles": sorted(roles, key=lambda r: r["span"]),
             "unmatched_tokens": unmatched}
 
@@ -628,7 +782,15 @@ def _untriggered(query, readings, decision, mentions):
     else:
         reason = ("no product is named and no attribute belongs to only one product"
                   + (" (%s could be several)" % ", ".join(shared) if shared else ""))
-    return {"query": query, "engine": "rules", "assertions": [], "roles": [],
+    # Unresolved routing withholds acceptance, not the evidence a reviewer needs.
+    assertions = [dict(item, family=name, status="needs_review")
+                  for name, reading in readings.items() for item in _usable(reading)]
+    roles = [dict(item, family=name, status="needs_review")
+             for name, reading in readings.items() for item in reading["roles"]]
+    return {"query": query, "engine": "hybrid" if any(reading["engine"] == "hybrid" for reading in readings.values()) else "rules",
+            "assertions": [], "roles": [],
+            "unresolved_assertions": assertions, "unresolved_roles": roles,
+            "warnings": sorted({warning for reading in readings.values() for warning in reading.get("warnings", [])}),
             "unmatched_tokens": [t.text for t in doc if not t.is_punct and not t.is_space
                                  and t.lower_ not in rules.OPERATOR_WORDS
                                  and not rules._is_negator(t)],
@@ -656,8 +818,8 @@ def extract(query, family=None):
         raise RuntimeError("no product family is trained; run python -m app.extractor.train")
     decision = _classify(query)
     mentions = _mentions(query, trained)
-    late = {n for n in trained if load_config(n)["model"]["after_trigger"]}
-    raw = {n: engine(n).extract(query, use_model=n not in late) for n in trained}
+    late = {name for name in trained if load_config(name).get("model", {}).get("after_trigger", False)}
+    raw = {name: engine(name).extract(query, use_model=name not in late) for name in trained}
     readings = _plausible(raw)
     claimed = [a for r in readings.values() for a in _usable(r) if a.get("attested", True)]
     mentions = [m for m in mentions
@@ -668,7 +830,7 @@ def extract(query, family=None):
     if not names:
         return _untriggered(query, readings, decision, mentions)
     if late & set(names):
-        raw.update({n: engine(n).extract(query) for n in late & set(names)})
+        raw.update({name: engine(name).extract(query) for name in late & set(names)})
         readings = _plausible(raw)
     if len(names) == 1:
         name = names[0]
@@ -677,7 +839,8 @@ def extract(query, family=None):
         return _settle(result, decision, mentions)
 
     shares = _shares(decision["scores"]) or {n: 1 / len(names) for n in names}
-    result = _merge(query, {n: readings[n] for n in names}, shares)
+    mentioned = {name for name in names if triggers[name] == "mentioned"}
+    result = _merge(query, {n: readings[n] for n in names}, shares, mentioned)
     counts = {n: sum(1 for a in _usable(result) if a["family"] == n) for n in names}
     ranked = sorted(names, key=lambda n: (triggers[n] != "mentioned", -counts[n],
                                           -shares.get(n, 0.0), n))

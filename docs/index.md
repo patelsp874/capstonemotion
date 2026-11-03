@@ -1,6 +1,11 @@
+> Historical category-first documentation from the starting snapshot. For the current hybrid_2 implementation, see [the hybrid handoff](hybrid/README.md).
+
 # attributeextractor
 
 A UA-MIS capstone project for motion
+
+For the category-first Flask demo, use [Demo startup and API](demo.md),
+[Category onboarding](category-workflow.md), and [Integration review](integration-review.md).
 
 Scaffolded by **The Process** onto the UA-MIS capstone platform golden path.
 
@@ -103,3 +108,6 @@ that runs `apt`. It is the exact, proven pattern the platform's own images use.
 > with `toomanyrequests` halfway through the semester. (A few stages pull from
 > `gcr.io/distroless` or `mcr.microsoft.com` instead; those are not Docker Hub and are not
 > rate-limit exposed.)
+
+- [Category management workflow](category-workflow.md): workbook creation, field approval, human review, training and activation.
+- [Management workflow handoff](management-review.md): storage, validation, verification and review inventory.

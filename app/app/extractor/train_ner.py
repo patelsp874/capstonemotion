@@ -88,6 +88,7 @@ def main(family=None):
 
 
 if __name__ == "__main__":
-    import sys
-    for name in cli_family(sys.argv[1:])[0]:
-        main(name)
+    raise SystemExit(
+        "Legacy NER training cannot verify human signoff. Use:\n"
+        "  python -m app.hybrid_training train --config reviewed-training.json --output NEW_RUNTIME\n"
+        "The historical implementation remains available in Git for research/recovery.")
