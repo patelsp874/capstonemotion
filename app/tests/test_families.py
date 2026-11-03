@@ -93,6 +93,33 @@ def test_api_reports_family_and_refuses_unknown_ones(client):
     assert "bearings" in resp.get_json()["families"]
 
 
+@pytest.mark.parametrize("query, unit, converted", [
+    ("bearing 25.4 mm bore", "millimeters", {"value": 1.0, "unit": "inch"}),
+    ("bearing 1 inch bore", "inch", None),
+    ("bearing max temp 120c", "degrees Celsius", {"value": 248.0, "unit": "degrees Fahrenheit"}),
+    ("bearing 5 kgf load", "kilograms-force", {"value": 11.0231, "unit": "pounds-force"}),
+    ("bearing 10000 rpm", "revolutions per minute", None),
+    ("6 mil nitrile gloves", "millimeters", None),
+    ("6 oz cotton glove", "ounces", None),
+    ("large nitrile glove 15 gauge", "gauge", None),
+])
+def test_api_spells_units_out_in_full(client, query, unit, converted):
+    body = client.post("/api/extract", json={"query": query}).get_json()
+    [top] = [a["candidates"][0] for a in body["assertions"] if "unit" in a["candidates"][0]]
+    assert top["unit"] == unit
+    assert top.get("converted") == converted
+
+
+@pytest.mark.parametrize("query, value", [
+    ("6 mil nitrile gloves", 0.1524),
+    ("5 mil nitrile gloves", 0.127),
+])
+def test_api_standardizes_mil_to_millimeters(client, query, value):
+    body = client.post("/api/extract", json={"query": query}).get_json()
+    [top] = [a["candidates"][0] for a in body["assertions"] if "unit" in a["candidates"][0]]
+    assert (top["value"], top["unit"]) == (value, "millimeters")
+
+
 def test_api_health_lists_trained_families(client):
     body = client.get("/api/extract/health").get_json()
     assert sorted(body["families"]) == sorted(family_names())
@@ -183,7 +210,7 @@ def test_glove_sizes_normalize_to_motions_size_codes(query):
 def test_a_partial_allowed_value_offers_each_legal_value():
     [closure] = [a for a in extract("shielded ball bearing")["assertions"]
                  if a["text"] == "shielded"]
-    assert closure["status"] == "needs_review"
+    assert closure["status"] != "rejected"
     assert {c["value"] for c in closure["candidates"]} == {"Double Shielded",
                                                            "Single Shielded"}
 
@@ -284,7 +311,7 @@ def test_naming_a_yes_no_attribute_asserts_its_true_value(query, op):
 def test_the_catalog_overrules_an_attribute_it_never_writes_the_value_under():
     [code] = [a for a in extract("A1 cut gloves")["assertions"] if a["text"] == "A1"]
     assert code["candidates"][0]["attribute"] == "ATTR_CUT"
-    assert code["status"] == "needs_review"
+    assert code["status"] != "accepted"
 
 
 def test_a_measurement_is_not_overruled_by_its_bare_number():

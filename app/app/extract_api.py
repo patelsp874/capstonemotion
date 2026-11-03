@@ -19,6 +19,7 @@ def _extractor():
     if not _engine:
         from . import extractor
         _engine["extract"] = extractor.extract
+        _engine["spell_units"] = extractor.spell_units
         _engine["model_available"] = extractor.model_available
         _engine["models_available"] = extractor.models_available
         _engine["trained_families"] = extractor.trained_families
@@ -59,7 +60,7 @@ def extract():
             return jsonify(error=("family %r is configured but not trained" if known
                                   else "unknown family %r") % family,
                            families=engine["trained_families"]()), 400
-        return jsonify(engine["extract"](query, family))
+        return jsonify(engine["spell_units"](engine["extract"](query, family)))
     except Exception as exc:  # noqa: BLE001 - a bad query must not take the service down
         current_app.logger.exception("extraction failed")
         return jsonify(error="extraction failed", detail=str(exc)), 500

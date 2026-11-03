@@ -1,0 +1,66 @@
+import json
+
+import pytest
+
+from app.extractor import extract
+from app.extractor.calibrate import FEATURES, Calibrator, typo
+from app.extractor.extract_hybrid import engine
+from app.extractor.train import load_config
+
+
+def thickness(query):
+    [found] = [a for a in extract(query)["assertions"]
+               if a["candidates"][0]["attribute"] == "Thickness"]
+    return found
+
+
+def test_neighbouring_measurements_score_alike():
+    five, six = thickness("5 mil nitrile gloves"), thickness("6 mil nitrile gloves")
+    assert abs(five["candidates"][0]["confidence"] - six["candidates"][0]["confidence"]) < 0.05
+    assert five["status"] == six["status"]
+
+
+def test_a_typo_costs_by_how_much_of_the_word_it_changed():
+    calibrator = engine("gloves").rules.calibrator
+    base = {"model": 0.99, "weakest": 0.98, "rows": 284, "form_rows": 2300, "share": 0.12}
+    scores = [calibrator.probability(dict(base, **typo(n, "nitrile"))) for n in range(3)]
+    assert scores[0] > scores[1] > scores[2]
+    assert scores[0] - scores[1] != scores[1] - scores[2]
+    one_in_a_long_word = calibrator.probability(dict(base, **typo(1, "polyurethane")))
+    assert scores[1] < one_in_a_long_word < scores[0]
+
+
+def test_an_uncatalogued_value_is_scored_not_demoted():
+    cfg = load_config("gloves")
+    fitted = {"features": FEATURES, "mean": [0.0] * len(FEATURES),
+              "scale": [1.0] * len(FEATURES), "bias": 0.0,
+              "weights": [1.0 if name == "model" else 0.0 for name in FEATURES]}
+    candidate = {"attribute": "Thickness", "value": 6.0, "confidence": 0.96, "evidence": [],
+                 "_signals": {"model": 0.96, "uncatalogued": True}}
+    [assertion] = Calibrator(cfg, fitted).finalize([{"candidates": [candidate]}])
+    assert candidate["confidence"] == 0.96 and assertion["status"] == "accepted"
+
+
+def test_without_a_calibration_file_the_raw_evidence_is_the_score():
+    calibrator = Calibrator(load_config("gloves"))
+    assert calibrator.probability({"model": 0.9, "share": 0.4}) == 0.9
+    assert calibrator.probability({"share": 0.4}) == 0.4
+
+
+@pytest.mark.parametrize("family, query", [("gloves", "blakc nitrle gloves 15 guage"),
+                                           ("bearings", "6205-2rs shielded ball bearing")])
+def test_the_rules_only_fallback_is_calibrated_too(family, query):
+    result = engine(family).extract(query, use_model=False)
+    assert result["engine"] == "rules" and result["assertions"]
+    for assertion in result["assertions"]:
+        for candidate in assertion["candidates"]:
+            assert 0.0 <= candidate["confidence"] <= 1.0 and "_signals" not in candidate
+        assert assertion["status"] in {"accepted", "needs_review", "rejected"}
+
+
+def test_the_api_shape_is_unchanged(client):
+    body = client.post("/api/extract", json={"query": "large nitrle glove 15 guage"}).get_json()
+    assert "_signals" not in json.dumps(body)
+    for assertion in body["assertions"]:
+        assert set(assertion) >= {"span", "text", "op", "status", "source", "candidates"}
+        assert {"attribute", "value", "confidence", "evidence"} <= set(assertion["candidates"][0])
