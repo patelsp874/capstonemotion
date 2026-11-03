@@ -315,7 +315,7 @@
         op: op, status: accepted ? "accepted" : "needs_review",
         candidates: [{ attribute: entry.attribute || prettyRole(entry.role),
           value: accepted ? entry.normalized_value : entry.suggested_value, suggestion: !accepted,
-          confidence: entry.confidence, converted: entry.converted,
+          confidence: entry.confidence, converted: entry.converted, range: entry.range,
           evidence: (entry.evidence || []).concat([entry.normalization, entry.reason, entry.request_type]).filter(function (value, index, all) { return value && all.indexOf(value) === index; }) }]
           .concat((entry.alternatives || []).map(function (option) {
             return {attribute: option.attribute, value: option.suggested_value,
