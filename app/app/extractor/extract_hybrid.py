@@ -724,7 +724,8 @@ def _triggered(query, readings, mentions, shares):
         own = [a for a in _usable(reading)
                if a["candidates"][0].get("unit") in units[name] - foreign
                or a.get("attested", True)
-               and (not any(_overlaps(a, o) for o in others)
+               and (not (a["candidates"][0].get("unit") in foreign
+                         or any(_overlaps(a, o) for o in others))
                     or _local_shares(query, a["span"], shares).get(name, 0.0) >= floor)]
         if name in mentioned:
             found[name] = "mentioned"
