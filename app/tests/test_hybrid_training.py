@@ -140,6 +140,8 @@ def test_actual_tiny_candidate_compiles_catalog_and_reserves_groups(tmp_path, ti
     assert backend.predict("blue widgets")["category"] == "Widgets"
     registry = json.loads((tmp_path / "candidate/runtime.json").read_text())
     category = registry["categories"][0]["id"]
+    serving = json.loads((tmp_path / "candidate/extractor.json").read_text())
+    assert serving["families"][category]["calibration"]["path"] is None
     model = json.loads((tmp_path / f"candidate/derived/{category}/model.json").read_text())
     assert model["forms"]["blue"]["attrs"]["Color"] == 1
     assert registry["provenance"]["review_confirmation"]["confirmed_on"] == "2026-10-22"
@@ -157,6 +159,13 @@ def test_parent_categories_and_files_survive_adding_category(tmp_path, tiny_chec
     from app.workflow_store import digest
     config = new_category(tmp_path, tiny_checkpoint)
     parent = seed(tmp_path / "parent")
+    from app.extractor.calibrate import FEATURES
+    from test_hybrid_runtime_core import refresh_inventory
+    calibration_path = parent / "derived/same/calibration.json"
+    write_json(calibration_path, {"features": FEATURES, "mean": [0.] * len(FEATURES),
+                                 "scale": [1.] * len(FEATURES), "weights": [0.] * len(FEATURES), "bias": 10.})
+    refresh_inventory(parent)
+    calibration_digest = digest(calibration_path)
     config["parent_runtime"] = str(parent)
     preflight = training_summary(config)
     assert preflight["inherited_categories"] == ["Same"]
@@ -165,6 +174,7 @@ def test_parent_categories_and_files_survive_adding_category(tmp_path, tiny_chec
     result = train_candidate(config, tmp_path / "with-parent")
     assert result["categories"] == ["Same", "Widgets"]
     assert digest(tmp_path / "with-parent/derived/same/model.json") == expected
+    assert digest(tmp_path / "with-parent/derived/same/calibration.json") == calibration_digest
     assert HybridBackend(tmp_path / "with-parent").predict("red Same")["extractions"][0]["normalized_value"] == "Red"
     (tmp_path / "snapshot").mkdir()
     snapshot = snapshot_config(config, tmp_path / "snapshot")
@@ -215,7 +225,7 @@ def test_reviewed_unit_normalization_preserves_canonical_and_query_operator(tmp_
                                                                           "text": "5 mil", "attribute": "Thickness", "confidence": .99}])
     result = HybridBackend(root).predict("Same without 5 mil")
     value = next(item for item in result["extractions"] if item["attribute"] == "Thickness")
-    assert value["normalized_value"] == "0.127 mm" and value["unit"] == "mil"
+    assert value["normalized_value"] == "0.127 mm" and value["unit"] == "millimeters"
     assert value["request_type"] == "Excluded"
 
 

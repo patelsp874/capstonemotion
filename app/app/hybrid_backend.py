@@ -8,7 +8,7 @@ from threading import Lock
 
 from .category_backend import RuntimeUnavailable, _inside
 
-SCORE_NOTE = "Model and catalog scores are evidence scores, not calibrated probabilities."
+SCORE_NOTE = "Model and catalog scores are evidence scores; calibration does not establish held-out accuracy."
 REQUESTS = {"eq": "Wanted", "ne": "Excluded", "ge": "At least", "le": "At most",
             "gt": "More than", "lt": "Less than", "between": "Between"}
 ROLE_NAMES = {"CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}
@@ -93,6 +93,13 @@ class HybridBackend:
                 for relative in (cfg["dictionary_path"], cfg["dictionary"]["boolean_path"],
                                  cfg["brand"]["file"], "value_rules.json"):
                     required(derived_path(cfg, relative))
+                calibration = cfg.get("calibration", {}).get("path")
+                if calibration:
+                    calibration_path = derived_path(cfg, calibration).resolve()
+                    if not calibration_path.is_relative_to(root):
+                        raise ValueError("calibration artifact must stay inside the runtime")
+                    if calibration_path.exists():
+                        required(calibration_path)
                 required(cfg["family"]["profile_path"])
                 if cfg.get("taxonomy"):
                     required(cfg["taxonomy"]["profile_path"])
@@ -156,7 +163,7 @@ class HybridBackend:
 
         by_id = {item["id"]: item for item in registry["categories"]}
         with use_runtime(self._config_path):
-            original = extract_hybrid.extract(query)
+            original = extract_hybrid.spell_units(extract_hybrid.extract(query))
             family = original["family"].get("name")
             category = by_id[family]["name"] if family in by_id else None
             scores = original["family"].get("scores", {})
@@ -186,7 +193,8 @@ class HybridBackend:
                         "text": assertion["text"], "role": "BRAND" if is_brand else "ATTRIBUTE",
                         "attribute": None if is_brand else entry.get("attribute_names", {}).get(attribute, attribute),
                         "internal_attribute": attribute, "category": entry["name"],
-                        "confidence": candidate["confidence"], "score_type": "uncalibrated evidence score",
+                        "confidence": candidate["confidence"], "score_type": "calibrated evidence score"
+                        if extract_hybrid.engine(owner).rules.calibrator.fitted else "uncalibrated evidence score",
                         "request_type": REQUESTS.get(assertion["op"], "Wanted"),
                         "status": assertion["status"], "source": assertion.get("source", "rules"),
                         "evidence": candidate.get("evidence", []), "unit": unit,

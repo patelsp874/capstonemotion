@@ -1,5 +1,9 @@
 """Learn how attribute values are written, from the real dataset. pandas + spaCy."""
-import hashlib, json, math, re, time
+import hashlib
+import json
+import math
+import re
+import time
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Set
 from pathlib import Path
@@ -75,7 +79,21 @@ class RuntimeSet(Set):
 UNIT_ALIAS = RuntimeMapping(lambda: language()["unit_spellings"])
 UNIT_BASE = RuntimeMapping(lambda: {alias: (base[0], base[1], base[2] if len(base) > 2 else 0.0)
                                    for alias, base in language()["unit_bases"].items()})
+UNIT_NAMES = RuntimeMapping(lambda: language().get("unit_names", {}))
+UNIT_STANDARD = RuntimeMapping(lambda: language().get("unit_standard", {}))
 BOOL_SET = RuntimeSet(lambda: set(language()["boolean_values"]))
+
+
+def unit_name(unit, value=None):
+    singular, plural = UNIT_NAMES.get(unit, (unit, unit))
+    return singular if value == 1 else plural
+
+
+def standard_quantity(value, unit):
+    if unit not in UNIT_STANDARD:
+        return value, unit
+    standard, factor = UNIT_STANDARD[unit]
+    return round(value * factor, 4), standard
 
 
 def _merged(shared, override):

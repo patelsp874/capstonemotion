@@ -120,7 +120,8 @@ def predict(query, family=None, min_confidence=0.0):
             continue
         start, end = span["span"]
         out.append({"span": [start, end], "text": query[start:end],
-                    "attribute": span["attribute"], "confidence": round(confidence, 3)})
+                    "attribute": span["attribute"], "confidence": round(confidence, 3),
+                    "weakest": round(min(span["scores"]), 3)})
     return out
 
 

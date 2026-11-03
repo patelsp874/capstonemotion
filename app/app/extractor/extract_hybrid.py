@@ -4,6 +4,7 @@ The model decides WHICH attribute a span is; the catalog supplies the normalized
 the count evidence, the operators and typo repair. Spans the model does not claim fall
 back to the catalog path entirely.
 """
+import copy
 import json
 import re
 import sys
@@ -18,8 +19,9 @@ from . import family as family_module
 from . import rules
 from . import taxonomy as taxonomy_module
 from . import value_rules
+from .calibrate import status, typo
 from .train import (artifact_path, canon, cli_family, derived_path, family_names,
-                    load_config, use_language)
+                    load_config, use_language, standard_quantity, unit_name, language)
 
 _brand_enabled = load_config()["brand"]["enabled"]
 
@@ -100,15 +102,17 @@ class Engine:
                 purity = meaning["count"] / meaning["of"]
                 readings.append({
                     "attribute": meaning["attribute"], "value": meaning["value"],
-                    "confidence": round(self.rules._support(meaning["of"]) * purity, 2),
+                    "confidence": round(purity, 3),
                     "evidence": ["part numbers with '%s' are %s %s on %s of %s catalog rows"
                                  % (piece.upper(), meaning["attribute"], meaning["value"],
                                     format(meaning["count"], ","),
-                                    format(meaning["of"], ","))]})
+                                    format(meaning["of"], ","))],
+                    "_signals": {"source": "designation", "share": purity,
+                                 "rows": meaning["count"], "form_rows": meaning["of"]}})
             top = readings[0]
             assertion = {"span": [span.start_char, span.end_char], "text": span.text,
                          "op": "eq", "_tokens": (span.start, span.end),
-                         "status": self._status(top["confidence"]),
+                         "status": status(top["confidence"], self.cfg),
                          "source": "designation", "candidates": [top], "attested": True}
             if len(readings) > 1:
                 assertion["implies"] = readings[1:]
@@ -127,17 +131,19 @@ class Engine:
         return rules.key_of(rules.NLP(text))
 
     def _catalog_entry(self, text, attribute):
-        """(key, display value, train rows, was_repaired) for this text under this attribute."""
+        """(key, display value, train rows, edits, form rows) for this text under this attribute."""
         key = self._lookup_key(text)
         entry = self.rules._entry_for(key)
         if entry and attribute in entry["attrs"]:
-            return key, entry["display"], entry["attrs"][attribute], False
+            return (key, entry["display"], entry["attrs"][attribute], 0,
+                    sum(entry["attrs"].values()))
         repair = self.rules._fuzzy_lookup(key, key.count(" ") + 1)
         if repair:
             repaired = self.rules.forms[repair[0]]
             if attribute in repaired["attrs"]:
-                return repair[0], repaired["display"], repaired["attrs"][attribute], True
-        return key, None, 0, False
+                return (repair[0], repaired["display"], repaired["attrs"][attribute], repair[1],
+                        sum(repaired["attrs"].values()))
+        return key, None, 0, 0, sum(entry["attrs"].values()) if entry else 0
 
     def _reaches_the_catalog(self, text):
         key = self._lookup_key(text)
@@ -145,11 +151,13 @@ class Engine:
                 or self.rules._fuzzy_lookup(key, key.count(" ") + 1) is not None)
 
     def _assertion(self, span, attribute, value, confidence, evidence, status, source,
-                   key=None, attested=True):
+                   key=None, attested=True, signals=None):
         """A quantity carries its magnitude and unit, as the rules path does: downstream
         matching needs both the bare and the unit-bearing reading of '5 mil'."""
         candidate = {"attribute": attribute, "value": value, "confidence": confidence,
                      "evidence": evidence}
+        if signals is not None:
+            candidate["_signals"] = dict(signals, source=source)
         quantity = rules.quantity_of(key) if key else None
         if quantity and quantity[2]:
             candidate.update(self.rules.quantity_fields(attribute, quantity))
@@ -157,13 +165,8 @@ class Engine:
                 "_tokens": (span.start, span.end), "status": status, "source": source,
                 "candidates": [candidate], "attested": attested}
 
-    def _brand_assertion(self, span, confidence):
-        """None when the span is better handled elsewhere, or is not resolvable at all.
-
-        A word the catalog can still reach is not an unknown brand: 'jeresey' is a misspelled
-        knit material, and asserting it verbatim was the largest single error on both years
-        of the search log.
-        """
+    def _brand_assertion(self, span, prediction):
+        confidence = prediction["confidence"]
         reviewed = self.reviewed.get("roles", {}).get("BRAND", {}).get(self._lookup_key(span.text))
         if reviewed:
             values = reviewed["values"]
@@ -180,13 +183,18 @@ class Engine:
         name, how = brand_module.resolve(self.brand_vocabulary, span.text, fallback)
         if name is None:
             return None
+        confidence = prediction["confidence"]
         from_vocabulary = how == "vocabulary"
+        _, _, count, _, form_rows = self._catalog_entry(name, self.brand_attribute)
         evidence = ["model identified a brand (confidence %.2f)" % confidence,
                     "resolved from the learned brand vocabulary" if from_vocabulary
                     else "not in the brand vocabulary; returned as typed"]
+        signals = {"model": confidence, "weakest": prediction.get("weakest", confidence), "rows": count,
+                   "form_rows": form_rows, "share": count / form_rows if form_rows else 0.0,
+                   "uncatalogued": not from_vocabulary}
         return self._assertion(span, self.brand_attribute, name, confidence, evidence,
                                self._status(confidence, uncatalogued=not from_vocabulary),
-                               "brand", attested=from_vocabulary)
+                               "brand", attested=from_vocabulary, signals=signals)
 
     def _catalog_attribute(self, key):
         entry = self.rules.forms.get(key)
@@ -198,7 +206,9 @@ class Engine:
         attribute = max(known, key=lambda a: (known[a], a))
         return attribute, entry["display"], known[attribute]
 
-    def _attribute_assertion(self, span, text, attribute, confidence, require_catalog=False):
+    def _attribute_assertion(self, span, text, attribute, prediction, units,
+                             require_catalog=False):
+        confidence = prediction["confidence"]
         key = self._lookup_key(text)
         approved = self.reviewed.get("attributes", {}).get(attribute, {}).get(key)
         if approved:
@@ -218,7 +228,11 @@ class Engine:
                                         "needs_review", "reviewed_model", key=key, attested=False)
             assertion["candidates"][0]["reviewed_value_options"] = values
             return assertion
-        key, value, count, repaired = self._catalog_entry(text, attribute)
+        key, value, count, edits, form_rows = self._catalog_entry(text, attribute)
+        unit_edits = [units[i] for i in range(span.start, span.end) if i in units]
+        repaired = bool(edits)
+        signals = dict(typo(edits + sum(unit_edits), text, bool(unit_edits)),
+                       model=confidence, weakest=prediction.get("weakest", confidence))
         evidence = ["model predicted %s (confidence %.2f)" % (attribute, confidence)]
         overruled = False
         if count:
@@ -230,11 +244,11 @@ class Engine:
             learned = self.synonyms.get("%s|%s" % (canon(text), attribute))
             moved = None
             if learned:
-                value = learned
+                value, signals["synonym"] = learned, True
                 evidence.append("search log: shoppers who searched '%s' bought products "
                                 "whose %s is '%s'" % (text, attribute, learned))
             elif attribute in self.booleans:
-                value = self.cfg["language"]["boolean_true"]
+                value, signals["boolean"] = self.cfg["language"]["boolean_true"], True
                 evidence.append("%s is a yes/no attribute in the catalog; naming it "
                                 "asserts '%s'" % (attribute, value))
             else:
@@ -243,25 +257,28 @@ class Engine:
                 evidence.append("'%s' is never %s in the catalog; it is %s in %s train rows"
                                 % (key, attribute, moved[0], format(moved[2], ",")))
                 attribute, value, overruled = moved[0], moved[1], True
+                count = moved[2]
             elif value is None:
                 if require_catalog:
                     return None
                 evidence.append("value not in the catalog under %s" % attribute)
+        signals.update(rows=count, form_rows=form_rows,
+                       share=count / form_rows if form_rows else 0.0,
+                       overruled=overruled, uncatalogued=value is None)
         return self._assertion(span, self.rules.dict.get(attribute, attribute),
                                value if value is not None else span.text, confidence,
-                               evidence,
-                               self._status(confidence, repaired=repaired or overruled,
-                                            uncatalogued=value is None),
-                               "model", key=key,
-                               attested=value is not None and not repaired)
+                               evidence, self._status(confidence, repaired=repaired or overruled,
+                                                      uncatalogued=value is None), "model", key=key,
+                               attested=value is not None and not repaired, signals=signals)
 
-    def _steer(self, reading, attribute, confidence):
+    def _steer(self, reading, attribute, prediction):
+        confidence = prediction["confidence"]
         candidates = reading["candidates"]
         note = "model reads this as %s (confidence %.2f)" % (attribute, confidence)
         chosen = next((c for c in candidates if c["attribute"] == attribute), None)
         if chosen is None:
-            key, value, count, repaired = self._catalog_entry(reading["text"], attribute)
-            if not count or repaired:
+            key, value, count, edits, form_rows = self._catalog_entry(reading["text"], attribute)
+            if not count or edits:
                 return
             # An alternative outside top_k has no retained catalogue score.
             # Preserve the catalogue ranking rather than relabel a model score
@@ -269,19 +286,25 @@ class Engine:
             first = dict(candidates[0], evidence=list(candidates[0]["evidence"]) + [
                 note, "model-selected attribute is outside the retained catalogue alternatives"])
             reading["candidates"] = [first] + candidates[1:]
+            reading["_review_required"] = True
             if reading["status"] == "accepted":
                 reading["status"] = "needs_review"
             return
+        chosen["_signals"] = dict(chosen.get("_signals", {}), model=confidence,
+                                  weakest=prediction.get("weakest", confidence))
         if chosen is candidates[0]:
             return
         chosen = dict(chosen, evidence=list(chosen["evidence"]) + [note])
         rest = [c for c in candidates if c["attribute"] != attribute]
         reading["candidates"] = ([chosen] + rest)[: self.cfg["top_k"]]
-        if (reading["status"] == "accepted"
-                and min(confidence, chosen["confidence"]) < self.cfg["accept_threshold"]):
-            reading["status"] = "needs_review"
+        if min(confidence, chosen["confidence"]) < self.cfg["accept_threshold"]:
+            chosen["_confidence_ceiling"] = chosen["confidence"]
+            reading["_review_required"] = True
+            if reading["status"] == "accepted":
+                reading["status"] = "needs_review"
 
-    def _model_pass(self, doc, query, taken, warnings=None, rule_assertions=()):
+    def _model_pass(self, doc, query, taken, warnings=None, rule_assertions=(), units=None):
+        units = units or {}
         assertions, roles, votes = [], [], {}
         warnings = warnings if warnings is not None else []
         for prediction in model.predict(query, self.family):
@@ -302,17 +325,17 @@ class Engine:
                 if covered:
                     if len(covered) == 1 and attribute in self.attribute_labels:
                         best = votes.get(id(covered[0]))
-                        if best is None or confidence > best[1]:
-                            votes[id(covered[0])] = (covered[0], confidence, attribute)
+                        if best is None or confidence > best[1]["confidence"]:
+                            votes[id(covered[0])] = (covered[0], prediction, attribute)
                     continue
 
             if attribute in self.attribute_labels:
-                item = self._attribute_assertion(span, prediction["text"], attribute, confidence, self.defer_to_catalog and not partial)
+                item = self._attribute_assertion(span, prediction["text"], attribute, prediction, units, self.defer_to_catalog and not partial)
                 if item is None:
                     continue
                 assertions.append(item)
             elif _brand_enabled and attribute == self.brand_role:
-                brand = self._brand_assertion(span, confidence)
+                brand = self._brand_assertion(span, prediction)
                 if brand is None:
                     continue
                 item = brand
@@ -339,11 +362,12 @@ class Engine:
             if partial:
                 item.update(span=list(prediction["span"]), text=prediction["text"], status="needs_review")
                 item["attested"] = False
+                item["_review_required"] = True
                 warnings.append("Model span %r falls inside a token; its exact boundary is retained for review." % prediction["text"])
                 continue
             taken.update(range(span.start, span.end))
-        for reading, confidence, attribute in votes.values():
-            self._steer(reading, attribute, confidence)
+        for reading, prediction, attribute in votes.values():
+            self._steer(reading, attribute, prediction)
         return assertions, roles
 
     def _vocabulary_brand_pass(self, doc, taken):
@@ -356,13 +380,15 @@ class Engine:
                 name, how = brand_module.resolve(self.brand_vocabulary, span.text, False)
                 if how != "vocabulary":
                     continue
-                _, _, count, _ = self._catalog_entry(name, self.brand_attribute)
-                confidence = round(self.rules._support(count), 2)
+                _, _, count, _, form_rows = self._catalog_entry(name, self.brand_attribute)
+                share = count / form_rows if form_rows else 0.0
                 evidence = ["'%s' is in the brand vocabulary as %s" % (span.text, name),
                             "%s under %s in %s train rows"
                             % (name, self.brand_attribute, format(count, ","))]
-                found.append(self._assertion(span, self.brand_attribute, name, confidence,
-                                             evidence, self._status(confidence), "brand"))
+                found.append(self._assertion(span, self.brand_attribute, name, round(share, 3),
+                                             evidence, self._status(share), "brand",
+                                             signals={"rows": count, "form_rows": form_rows,
+                                                      "share": share}))
                 taken.update(range(span.start, span.end))
         return found
 
@@ -428,20 +454,23 @@ class Engine:
             for attribute, values in self.values.partial([token.lower_]):
                 counts = {v: self._catalog_entry(v, attribute)[2] for v in values}
                 total = sum(counts.values())
-                ceiling = self.rules._support(total)
                 ranked = sorted(values, key=lambda v: (-counts[v], v))
                 candidates = [{"attribute": attribute, "value": v,
-                               "confidence": round(ceiling * counts[v] / (total or 1), 2),
+                               "confidence": round(counts[v] / (total or 1), 3),
                                "evidence": ["'%s' is part of %s, one of Motion's allowed %s "
                                             "values (%s train rows)"
                                             % (token.text, v, attribute,
-                                               format(counts[v], ","))]}
+                                               format(counts[v], ","))],
+                               "_signals": {"source": "value_rules", "rows": counts[v],
+                                            "form_rows": total,
+                                            "share": counts[v] / (total or 1)}}
                               for v in ranked][: self.cfg["top_k"]]
                 span = doc[token.i:token.i + 1]
                 found.append({"span": [span.start_char, span.end_char], "text": span.text,
                               "op": "eq", "_tokens": (span.start, span.end),
-                              "status": "needs_review", "source": "value_rules",
-                              "attested": False,
+                              "status": "needs_review",
+                              "source": "value_rules",
+                              "_review_required": True, "attested": False,
                               "candidates": candidates})
                 taken.add(token.i)
                 break
@@ -464,9 +493,12 @@ class Engine:
                     candidate["evidence"].append(
                         "'%s' is not one of Motion's allowed values for %s"
                         % (candidate["value"], attribute))
-                    if candidate is assertion["candidates"][0] \
-                            and assertion["status"] == "accepted":
-                        assertion["status"] = "needs_review"
+                    if "_signals" in candidate:
+                        candidate["_signals"]["illegal"] = True
+                    if candidate is assertion["candidates"][0]:
+                        assertion["_review_required"] = True
+                        if assertion["status"] == "accepted":
+                            assertion["status"] = "needs_review"
 
     def _apply_operators(self, doc, assertions):
         """The annotations carry no operators, so only the catalog layer can supply them."""
@@ -483,21 +515,21 @@ class Engine:
                 operator = "eq"  # 6205-2RS is a code; explicit exclusions still apply.
             assertion["op"] = "ne" if operator == "eq" and start in negated else operator
 
-    def extract(self, query, use_model=True):
+    def extract(self, query, use_model=True, calibrated=True):
         with use_language(self.cfg["language"]):
-            return self._extract(query, use_model)
+            return self._extract(query, use_model, calibrated)
 
-    def _extract(self, query, use_model=True):
+    def _extract(self, query, use_model=True, calibrated=True):
         doc = rules.NLP(query)
-        self.rules._repair_unit_norms(doc)
+        units = self.rules._repair_unit_norms(doc)
         taken = set()
 
         warning = model.input_warning(query, self.family) if use_model else None
         has_model = use_model and model.available(self.family) and not warning
         designations = self._designation_pass(doc, query, taken)
         warnings = [warning] if warning else []
-        rule_assertions = self.rules.extract(query)["assertions"]
-        assertions, roles = self._model_pass(doc, query, taken, warnings, rule_assertions) \
+        rule_assertions = self.rules.extract(query, calibrated=False)["assertions"]
+        assertions, roles = self._model_pass(doc, query, taken, warnings, rule_assertions, units) \
             if use_model and not warning else ([], [])
         assertions = designations + assertions
         assertions += self._reviewed_pass(doc, taken)
@@ -509,6 +541,10 @@ class Engine:
 
         self._apply_operators(doc, assertions + roles)
         self._apply_value_rules(assertions)
+        if calibrated:
+            self.rules.calibrator.finalize(assertions)
+            for role in roles:
+                role.pop("_review_required", None)
 
         if self.defer_to_catalog:
             roles = [role for role in roles if role.get("attested") is False
@@ -518,6 +554,8 @@ class Engine:
                     continue
                 span = doc.char_span(*role["span"], alignment_mode="expand")
                 taken.update(range(span.start, span.end))
+        for role in roles:
+            role.pop("_review_required", None)
         roles.sort(key=lambda role: role["span"])
         return {"query": query, "engine": "hybrid" if has_model else "rules",
                 "warnings": warnings,
@@ -801,6 +839,24 @@ def _untriggered(query, readings, decision, mentions):
                            evidence=list(decision.get("evidence", []))
                            + ["main product undefined: " + reason]),
             "taxonomy": mentions}
+
+
+def spell_units(result):
+    """Spell units in each owning category's language without mutating predictions."""
+    result = copy.deepcopy(result)
+    for assertion in result.get("assertions", []) + result.get("unresolved_assertions", []):
+        owner = assertion.get("family", result.get("family", {}).get("name"))
+        settings = load_config(owner)["language"] if owner in family_names() else language()
+        with use_language(settings):
+            for candidate in assertion["candidates"] + assertion.get("implies", []):
+                for fields in (candidate, candidate.get("converted")):
+                    if not fields or not fields.get("unit"):
+                        continue
+                    value, unit = fields.get("value"), fields["unit"]
+                    if isinstance(value, (int, float)) and not isinstance(value, bool):
+                        value, unit = standard_quantity(value, unit)
+                    fields.update(value=value, unit=unit_name(unit, value))
+    return result
 
 
 def extract(query, family=None):

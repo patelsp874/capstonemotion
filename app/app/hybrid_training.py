@@ -659,6 +659,11 @@ def train_candidate(config, output):
             support["category"] = item["name"]
             write_json(staging / support_path, support)
             family_cfg = settings["families"][identity]
+            # A parent calibrator was fitted to different model/catalogue scores.
+            # Retain it only for untouched categories carried forward verbatim.
+            if cfg.get("calibration"):
+                family_cfg["calibration"] = deepcopy(cfg["calibration"])
+                family_cfg["calibration"]["path"] = None
             if "category_aliases" in item:
                 family_cfg["category_aliases"] = item["category_aliases"]
             family_cfg.update(display_name=item["name"], ner_path=model_path,

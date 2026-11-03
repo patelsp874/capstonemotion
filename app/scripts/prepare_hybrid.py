@@ -76,6 +76,16 @@ def prepare(source, output):
                       config["brand"]["file"], "value_rules.json")
             for filename in needed:
                 shutil.copyfile(origin / filename, destination / filename)
+            calibration = config.get("calibration", {}) | settings.get("calibration", {})
+            calibration_name = calibration.get("path")
+            if calibration_name:
+                calibration_source = (origin / calibration_name).resolve()
+                if not calibration_source.is_relative_to(origin.resolve()):
+                    raise ValueError("calibration path must stay inside its category artifact directory")
+                if calibration_source.is_file():
+                    calibration_target = destination / calibration_name
+                    calibration_target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(calibration_source, calibration_target)
             model = json.loads((destination / "model.json").read_text())
             dictionary = json.loads((destination / config["dictionary_path"]).read_text())
             booleans = json.loads((destination / config["dictionary"]["boolean_path"]).read_text())

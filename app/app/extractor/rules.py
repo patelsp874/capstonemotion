@@ -1,9 +1,15 @@
 """Extract attribute assertions from a free-text query. spaCy PhraseMatcher over the artifact."""
-import bisect, json, math, re, sys, threading
+import bisect
+import json
+import math
+import re
+import sys
+import threading
 
+from .calibrate import Calibrator, status, typo as typo_signals
 from .train import (UNIT_ALIAS, UNIT_BASE, _canonicalize, artifact_path, cli_family,
                    from_base, key_of, load_config, load_dictionary, make_nlp,
-                   parse_number, quantity_of, language, use_language, RuntimeSet)
+                   parse_number, quantity_of, unit_name, language, use_language, RuntimeSet)
 
 try:
     from rapidfuzz import process
@@ -93,6 +99,7 @@ class Rules:
             self.header_words.setdefault(attribute, set()).update(words)
         self.ranges = self.model["ranges"]
         self.scoring = self.cfg["scoring"]
+        self.calibrator = Calibrator.load(self.cfg)
 
         self.matcher = PhraseMatcher(NLP.vocab, attr="NORM")
         self.matcher.add("FORM", [_canonicalize(NLP.make_doc(k)) for k in self.forms])
@@ -193,6 +200,7 @@ class Rules:
         return min(self.scoring["confidence_ceiling"],
                    self.scoring["confidence_floor"] + self.scoring["confidence_span"] * reached)
 
+
     def _same_measurement(self, quantity):
         if not self.cfg["measure_matching"]:
             return []
@@ -246,18 +254,19 @@ class Rules:
             sole = len(owners) == 1
             boost = (self.scoring["sole_unit_owner_boost"] if sole
                      else self.scoring["shared_unit_owner_boost"])
-            return boost, "unit '%s' used %sby %s" % (quantity[2], "only " if sole else "",
-                                                      attribute)
+            return boost, "%s used %sby %s" % (unit_name(quantity[2]), "only " if sole else "",
+                                               attribute)
         if not self.cfg["measure_matching"]:
             return 1.0, None
         measured = self.dimension_owners.get(quantity[1], set())
         if attribute in measured:
             return (self.scoring["shared_unit_owner_boost"],
-                    "'%s' converts to %s, a unit %s uses" % (quantity[2], quantity[1],
-                                                              attribute))
+                    "%s convert to %s, a unit %s uses" % (unit_name(quantity[2]),
+                                                          unit_name(quantity[1]), attribute))
         if measured:
             return (self.scoring["unit_mismatch_penalty"],
-                    "%s never writes a unit measured in %s" % (attribute, quantity[1]))
+                    "%s never writes a unit measured in %s" % (attribute,
+                                                               unit_name(quantity[1])))
         return 1.0, None
 
     def usual_unit(self, attribute, base):
@@ -296,9 +305,9 @@ class Rules:
                 evidence.append(line)
         return weight, evidence
 
-    def _candidate(self, attribute, confidence, entry, quantity, evidence):
+    def _candidate(self, attribute, confidence, entry, quantity, evidence, signals):
         candidate = {"attribute": self.dict.get(attribute, attribute), "value": entry["display"],
-                     "confidence": confidence, "evidence": evidence}
+                     "confidence": confidence, "evidence": evidence, "_signals": signals}
         if quantity and quantity[2]:
             candidate.update(self.quantity_fields(attribute, quantity))
         return candidate
@@ -322,7 +331,7 @@ class Rules:
         return {t.lemma_.lower() for t in doc[max(0, span.start - reach):span.start]} | \
                {t.lemma_.lower() for t in doc[span.end:span.end + reach]}
 
-    def _score(self, key, entry, lemmas, penalty=1.0, typo=None, near=None):
+    def _score(self, key, entry, lemmas, slip, typo=None, near=None):
         """Rank the attributes that claim this form, with evidence for each."""
         total = sum(entry["attrs"].values())
         quantity = quantity_of(key)
@@ -346,9 +355,11 @@ class Rules:
                     "'%s' is not written in the catalog; read by its converted magnitude "
                     "%g %s" % (key, quantity[0], quantity[1]))
         mass = sum(weight for weight, _, _ in scored) or 1.0
-        ceiling = self._support(total) * penalty
         ranked = sorted(scored, key=lambda s: (-s[0], s[2]))
-        return [self._candidate(attribute, round(weight / mass * ceiling, 2), entry, quantity, evidence)
+        return [self._candidate(attribute, round(weight / mass, 3), entry, quantity, evidence,
+                                dict(slip, source="rules", share=weight / mass,
+                                     rows=entry["attrs"][attribute], form_rows=total,
+                                     converted=bool(entry.get("converted"))))
                 for weight, evidence, attribute in ranked][: self.cfg["top_k"]]
 
     def _edit_budget(self, text):
@@ -370,7 +381,7 @@ class Rules:
         Misspelled units sit outside the learned lexicon, so the lexicon fuzzy pass can
         never reach them; repairing the norm lets PhraseMatcher find the form natively.
         """
-        repaired = set()
+        repaired = {}
         for token in doc[1:]:
             previous = doc[token.i - 1]
             if parse_number(previous.norm_) is None or token.norm_ in UNIT_ALIAS \
@@ -382,7 +393,7 @@ class Rules:
                                      score_cutoff=1)
             if hit:
                 token.norm_ = UNIT_ALIAS[hit[0]]
-                repaired.add(token.i)
+                repaired[token.i] = hit[1]
         return repaired
 
     def _fuzzy_lookup(self, text, width):
@@ -442,8 +453,7 @@ class Rules:
                     span = doc[indices[0]:indices[-1] + 1]
                     entry = self._entry_for(hit)
                     if entry:
-                        found.append((span, hit, entry, max(self.scoring["fuzzy_penalty_floor"],
-                                          1.0 - self.scoring["fuzzy_penalty_per_edit"] * distance),
+                        found.append((span, hit, entry, typo_signals(distance, text),
                                       span.text if distance else None))
                         i += width
                         break
@@ -474,7 +484,8 @@ class Rules:
             entry = ((self._entry_for(key) or self._converted_entry(quantity))
                      if quantity and quantity[2] else None)
             if entry:
-                found.append((doc[number.i:token.i + 1], key, entry, 1.0, None))
+                found.append((doc[number.i:token.i + 1], key, entry, typo_signals(0, key),
+                              None))
                 covered.update((number.i, token.i))
         return found
 
@@ -497,9 +508,10 @@ class Rules:
                 strongest = max((sum(p["attrs"].values()) for p in parts if p), default=0)
                 if sum(entry["attrs"].values()) < strongest * self.cfg["phrase_min_share"]:
                     continue
-            typo = span.text if repaired & set(range(span.start, span.end)) else None
-            spans.append((span, key, entry,
-                          self.scoring["repaired_unit_penalty"] if typo else 1.0, typo))
+            edits = [repaired[i] for i in range(span.start, span.end) if i in repaired]
+            typo = span.text if edits else None
+            spans.append((span, key, entry, typo_signals(sum(edits), span.text, bool(edits)),
+                          typo))
 
         covered = {i for span, _, _, _, _ in spans for i in range(span.start, span.end)}
         for token in doc:
@@ -510,7 +522,8 @@ class Rules:
             lemma = token.lemma_.lower()
             entry = self._entry_for(lemma) if lemma != token.norm_ else None
             if entry is not None:
-                spans.append((doc[token.i:token.i + 1], lemma, entry, 1.0, None))
+                spans.append((doc[token.i:token.i + 1], lemma, entry, typo_signals(0, lemma),
+                              None))
                 covered.add(token.i)
 
         spans.extend(self._converted_spans(doc, covered))
@@ -518,11 +531,11 @@ class Rules:
         keep = set(id(s) for s in filter_spans([s[0] for s in spans]))
         return [s for s in spans if id(s[0]) in keep]
 
-    def extract(self, query):
+    def extract(self, query, calibrated=True):
         with use_language(self.cfg["language"]):
-            return self._extract(query)
+            return self._extract(query, calibrated)
 
-    def _extract(self, query):
+    def _extract(self, query, calibrated=True):
         doc = NLP(query)
         lemmas = {t.lemma_.lower() for t in doc}
         found = sorted(self._candidate_spans(doc), key=lambda s: s[0].start)
@@ -530,28 +543,22 @@ class Rules:
             doc, [(s[0].start, s[0].end, bool(quantity_of(s[1])), s[1]) for s in found])
 
         assertions, consumed = [], set()
-        for span, key, entry, penalty, typo in found:
+        for span, key, entry, slip, typo in found:
             candidates = self._score(key, entry, self._cue_lemmas(doc, span, lemmas),
-                                     penalty, typo, self._header_lemmas(doc, span))
-            top = candidates[0]["confidence"]
-            status = ("accepted" if top >= self.cfg["accept_threshold"]
-                      else "needs_review" if top >= self.cfg["review_threshold"] else "rejected")
-            if typo and status == "accepted":
-                # A corrected span is never asserted outright, however confident the score.
-                # The multiplicative penalty alone is not enough: merging two columns into
-                # one canonical attribute pools their counts, which lifts the confidence
-                # ceiling and was quietly promoting repaired spans to accepted.
-                status = "needs_review"
+                                     slip, typo, self._header_lemmas(doc, span))
             # Scope only upgrades a plain eq; it must not override a comparator, or
             # 'no more than 15 gauge' would become neq instead of lte.
             op = _op_for(doc, span)
             if op == "eq" and span.start in negated:
                 op = "ne"
             assertions.append({"span": [span.start_char, span.end_char], "text": span.text,
-                               "op": op, "status": status, "candidates": candidates,
-                               "attested": not typo})
+                               "op": op, "status": status(candidates[0]["confidence"], self.cfg),
+                               "candidates": candidates, "attested": not typo,
+                               "_review_required": bool(typo)})
             consumed.update(range(span.start, span.end))
         assertions.sort(key=lambda a: a["span"])
+        if calibrated:
+            self.calibrator.finalize(assertions)
         return {"query": query, "assertions": assertions,
                 "unmatched_tokens": [t.text for t in doc
                                      if t.i not in consumed and not t.is_punct and not t.is_space
