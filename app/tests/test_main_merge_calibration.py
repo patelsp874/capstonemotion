@@ -76,6 +76,19 @@ def test_a_corrected_typo_reaches_extractions_on_its_score(tmp_path):
     assert not any(item.get('text') == 'crimsn' for item in result['review_candidates'])
 
 
+@pytest.mark.parametrize('query, repaired', [('8 mil', None), ('1 mil', None), ('18 mli', '18 mil'), ('1.8 mil', None)])
+def test_fuzzy_matching_never_changes_digits(tmp_path, query, repaired):
+    root = calibrated_runtime(tmp_path)
+    path = root / 'derived/same/model.json'
+    model = json.loads(path.read_text())
+    model['forms']['18 mil'] = {'display': '18 mil', 'attrs': {'Thickness': 9}}
+    write_json(path, model)
+    refresh_inventory(root)
+    with use_runtime(root / 'extractor.json'):
+        hit = extract_hybrid.engine('same').rules._fuzzy_lookup(query, 2)
+    assert (hit[0] if hit else None) == repaired
+
+
 def test_calibration_does_not_reapprove_conflicting_reviewed_values():
     cfg = {'family_name': 'same', 'accept_threshold': .7, 'review_threshold': .35}
     assertion = {'status': 'needs_review', 'candidates': [

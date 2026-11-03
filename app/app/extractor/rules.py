@@ -38,6 +38,7 @@ def _is_negator(token):
 # Words a negation can reach across: "doesn't HAVE nitrile", "no nitrile OR latex".
 # A content word cannot be crossed, or the negation would run past its phrase.
 FILLER_POS = {"VERB", "AUX", "ADP", "CCONJ", "DET", "PART", "PRON", "SCONJ"}
+DIGITS = re.compile(r"\d+")
 
 
 def _is_filler(token):
@@ -411,8 +412,10 @@ class Rules:
         pool = self.pool_by_width.get(width)
         if not budget or not pool:
             return None
-        hits = process.extract(text, pool, scorer=OSA.distance, score_cutoff=budget,
-                               limit=None)
+        digits = DIGITS.findall(text)
+        hits = [hit for hit in process.extract(text, pool, scorer=OSA.distance,
+                                               score_cutoff=budget, limit=None)
+                if DIGITS.findall(hit[0]) == digits]
         if not hits:
             return None
         key, distance, _ = min(hits, key=lambda h: (h[1], -self._total(h[0]), h[0]))
