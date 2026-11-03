@@ -100,7 +100,6 @@ class Calibrator:
         for assertion in assertions:
             explicit_review = assertion.pop("_review_required", False)
             original_status = assertion.get("status")
-            required = explicit_review
             top_had_signals = False
             for candidate in assertion["candidates"] + assertion.get("implies", []):
                 signals = candidate.pop("_signals", None)
@@ -108,7 +107,6 @@ class Calibrator:
                     continue
                 if candidate is assertion["candidates"][0]:
                     top_had_signals = True
-                    required = required or any(signals.get(flag) for flag in ("repaired", "illegal", "overruled")) or signals.get("edits", 0) > 0
                 probability = self.probability(signals)
                 ceiling = candidate.pop("_confidence_ceiling", None)
                 if ceiling is not None:
@@ -121,7 +119,7 @@ class Calibrator:
             # ambiguity decisions must not be recomputed from a threshold alone.
             if top_had_signals:
                 assertion["status"] = status(assertion["candidates"][0]["confidence"], self.cfg)
-            if (explicit_review and original_status == "needs_review") or (required and assertion.get("status") == "accepted"):
+            if explicit_review and (original_status == "needs_review" or assertion.get("status") == "accepted"):
                 assertion["status"] = "needs_review"
         return assertions
 

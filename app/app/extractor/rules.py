@@ -553,8 +553,7 @@ class Rules:
                 op = "ne"
             assertions.append({"span": [span.start_char, span.end_char], "text": span.text,
                                "op": op, "status": status(candidates[0]["confidence"], self.cfg),
-                               "candidates": candidates, "attested": not typo,
-                               "_review_required": bool(typo)})
+                               "candidates": candidates, "attested": not typo})
             consumed.update(range(span.start, span.end))
         assertions.sort(key=lambda a: a["span"])
         if calibrated:

@@ -120,12 +120,8 @@ class Engine:
             taken.update(range(span.start, span.end))
         return found
 
-    def _status(self, confidence, repaired=False, uncatalogued=False):
-        """A corrected span, or one the catalog cannot vouch for, never reaches accepted."""
-        band = ("accepted" if confidence >= self.cfg["accept_threshold"]
-                else "needs_review" if confidence >= self.cfg["review_threshold"]
-                else "rejected")
-        return "needs_review" if band == "accepted" and (repaired or uncatalogued) else band
+    def _status(self, confidence):
+        return status(confidence, self.cfg)
 
     def _lookup_key(self, text):
         return rules.key_of(rules.NLP(text))
@@ -193,7 +189,7 @@ class Engine:
                    "form_rows": form_rows, "share": count / form_rows if form_rows else 0.0,
                    "uncatalogued": not from_vocabulary}
         return self._assertion(span, self.brand_attribute, name, confidence, evidence,
-                               self._status(confidence, uncatalogued=not from_vocabulary),
+                               self._status(confidence),
                                "brand", attested=from_vocabulary, signals=signals)
 
     def _catalog_attribute(self, key):
@@ -267,8 +263,7 @@ class Engine:
                        overruled=overruled, uncatalogued=value is None)
         return self._assertion(span, self.rules.dict.get(attribute, attribute),
                                value if value is not None else span.text, confidence,
-                               evidence, self._status(confidence, repaired=repaired or overruled,
-                                                      uncatalogued=value is None), "model", key=key,
+                               evidence, self._status(confidence), "model", key=key,
                                attested=value is not None and not repaired, signals=signals)
 
     def _steer(self, reading, attribute, prediction):
@@ -495,7 +490,7 @@ class Engine:
                         % (candidate["value"], attribute))
                     if "_signals" in candidate:
                         candidate["_signals"]["illegal"] = True
-                    if candidate is assertion["candidates"][0]:
+                    elif candidate is assertion["candidates"][0]:
                         assertion["_review_required"] = True
                         if assertion["status"] == "accepted":
                             assertion["status"] = "needs_review"
