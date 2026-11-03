@@ -397,6 +397,7 @@
     "secondary_min_share": 0.2,
     "local_window": 2,
     "determined_min_share": 0.8,
+    "determined_min_evidence": 0.2,
     "default": "gloves"
   },
   "taxonomy": {

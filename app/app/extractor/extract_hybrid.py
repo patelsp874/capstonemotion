@@ -874,7 +874,7 @@ def _triggered(query, readings, mentions, shares):
     mentioned = {n for m in mentions for n in m["families"]}
     floor = load_config()["family"]["determined_min_share"]
     found = {}
-    units = _units(readings)
+    units = _readable_units(readings)
     for name, reading in readings.items():
         others = [a for n, r in readings.items() if n != name for a in _usable(r)]
         foreign = set().union(*[units[n] for n in readings if n != name])
@@ -883,7 +883,9 @@ def _triggered(query, readings, mentions, shares):
                or a.get("attested", True)
                and (not (a["candidates"][0].get("unit") in foreign
                          or any(_overlaps(a, o) for o in others))
-                    or _local_shares(query, a["span"], shares).get(name, 0.0) >= floor)]
+                    or _local_shares(query, a["span"], shares).get(name, 0.0) >= floor
+                    and (a["candidates"][0].get("unit") not in foreign
+                         or _named_nearby(query, a["span"])))]
         if name in mentioned:
             found[name] = "mentioned"
         elif own:
@@ -923,10 +925,22 @@ def _local_shares(query, span, shares):
     return local or shares
 
 
+def _named_nearby(query, span):
+    words = list(WORD.finditer(query))
+    inside = [i for i, w in enumerate(words) if w.start() < span[1] and span[0] < w.end()]
+    reach = load_config()["family"]["local_window"]
+    window = words[max(0, inside[0] - reach):inside[-1] + reach + 1] if inside else words
+    try:
+        scores = family_module.classify(" ".join(w.group() for w in window))["scores"]
+    except FileNotFoundError:
+        return True
+    return max(scores.values(), default=0.0) >= load_config()["family"]["determined_min_evidence"]
+
+
 def _merge(query, readings, shares, mentioned=()):
     floor = load_config()["family"]["secondary_min_share"]
     pool = []
-    units = _units(readings)
+    units = _readable_units(readings)
     for name, reading in readings.items():
         foreign = set().union(*[units[n] for n in readings if n != name])
         for assertion in reading["assertions"]:
