@@ -1,4 +1,8 @@
-import argparse, hashlib, json, math, time
+import argparse
+import hashlib
+import json
+import math
+import time
 from functools import cache
 from pathlib import Path
 
@@ -60,19 +64,28 @@ def describe(signals):
 class Calibrator:
     def __init__(self, cfg, fitted=None):
         self.cfg = cfg
-        self.clip = cfg["calibration"]["probability_clip"]
+        self.clip = cfg.get("calibration", {}).get("probability_clip", 0.001)
         self.fitted = fitted
         if fitted:
-            self.mean = np.array(fitted["mean"])
-            self.scale = np.array(fitted["scale"])
-            self.weights = np.array(fitted["weights"])
-            self.bias = fitted["bias"]
+            try:
+                self.mean = np.asarray(fitted["mean"], dtype=float)
+                self.scale = np.asarray(fitted["scale"], dtype=float)
+                self.weights = np.asarray(fitted["weights"], dtype=float)
+                self.bias = float(fitted["bias"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("invalid calibration parameters") from exc
+            if (any(array.shape != (len(FEATURES),) or not np.isfinite(array).all()
+                    for array in (self.mean, self.scale, self.weights))
+                    or (self.scale <= 0).any() or not math.isfinite(self.bias)):
+                raise ValueError("invalid calibration parameters: finite feature arrays and positive scales required")
 
     @classmethod
     def load(cls, cfg):
-        path = derived_path(cfg, cfg["calibration"]["path"])
-        fitted = json.loads(path.read_text()) if path.exists() else None
-        if fitted and fitted["features"] != FEATURES:
+        relative = cfg.get("calibration", {}).get("path")
+        path = derived_path(cfg, relative) if relative else None
+        fitted = json.loads(path.read_text()) if path and path.exists() else None
+        if fitted and (fitted.get("features") != FEATURES
+                       or fitted.get("family", cfg["family_name"]) != cfg["family_name"]):
             fitted = None
         return cls(cfg, fitted)
 
@@ -85,15 +98,31 @@ class Calibrator:
 
     def finalize(self, assertions):
         for assertion in assertions:
+            explicit_review = assertion.pop("_review_required", False)
+            original_status = assertion.get("status")
+            required = explicit_review
+            top_had_signals = False
             for candidate in assertion["candidates"] + assertion.get("implies", []):
                 signals = candidate.pop("_signals", None)
                 if signals is None:
                     continue
-                candidate["confidence"] = round(self.probability(signals), 3)
+                if candidate is assertion["candidates"][0]:
+                    top_had_signals = True
+                    required = required or any(signals.get(flag) for flag in ("repaired", "illegal", "overruled")) or signals.get("edits", 0) > 0
+                probability = self.probability(signals)
+                ceiling = candidate.pop("_confidence_ceiling", None)
+                if ceiling is not None:
+                    probability = min(probability, ceiling)
+                candidate["confidence"] = round(probability, 3)
                 candidate["evidence"].append(
                     ("confidence learned from: %s" if self.fitted
                      else "uncalibrated confidence from: %s") % describe(signals))
-            assertion["status"] = status(assertion["candidates"][0]["confidence"], self.cfg)
+            # Exact reviewed values have no calibration signals. Their explicit
+            # ambiguity decisions must not be recomputed from a threshold alone.
+            if top_had_signals:
+                assertion["status"] = status(assertion["candidates"][0]["confidence"], self.cfg)
+            if (explicit_review and original_status == "needs_review") or (required and assertion.get("status") == "accepted"):
+                assertion["status"] = "needs_review"
         return assertions
 
 

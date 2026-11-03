@@ -1,0 +1,11 @@
+# Verified local hybrid runtime/training versions, in addition to the existing app/workbook stack.
+-r requirements.txt
+pandas==3.0.5
+spacy==3.8.16
+RapidFuzz==3.14.6
+# Keep the team CPU-only Linux build; macOS uses the native wheel.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.0; sys_platform == "darwin"
+torch==2.14.0+cpu; sys_platform != "darwin"
+transformers==5.17.0
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

@@ -11,3 +11,19 @@ Dockerfile
 tests
 requirements-dev.txt
 conftest.py
+
+# Private runtime files are mounted explicitly, never baked into images.
+instance
+**/.DS_Store
+**/~$*
+**/*.inspect.ndjson
+# Serving code is required; raw catalogs and bundled legacy weights are mounted separately.
+app/extractor/derived
+app/GloveData
+app/BearingData
+app/RulesData
+app/TaxonomyData
+query_pipeline/test_pipeline.py
+legacy_tests
+requirements-legacy.txt
+pytest.ini

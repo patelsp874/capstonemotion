@@ -1,0 +1,6 @@
+{
+  "path": "app/app/extractor/derived/ner/model.safetensors",
+  "bytes": 265553068,
+  "sha256": "88e8803cc32ab73e2740a91c466f46b9a616796a5059248d942cd7b5c16991a5",
+  "distribution": "Separate trusted team artifact; intentionally not stored in Git."
+}

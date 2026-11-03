@@ -14,7 +14,12 @@ def thickness(query):
     return found
 
 
-def test_neighbouring_measurements_score_alike():
+def test_neighbouring_measurements_score_alike(monkeypatch):
+    # Exercise calibration with stable model evidence without distributing checkpoint weights.
+    from app.extractor import extract_ner
+    monkeypatch.setattr(extract_ner, 'predict', lambda query, *args: [{
+        'span': [0, query.index(' nitrile')], 'text': query[:query.index(' nitrile')],
+        'attribute': 'Thickness', 'confidence': .96, 'weakest': .95}])
     five, six = thickness("5 mil nitrile gloves"), thickness("6 mil nitrile gloves")
     assert abs(five["candidates"][0]["confidence"] - six["candidates"][0]["confidence"]) < 0.05
     assert five["status"] == six["status"]
@@ -58,7 +63,13 @@ def test_the_rules_only_fallback_is_calibrated_too(family, query):
         assert assertion["status"] in {"accepted", "needs_review", "rejected"}
 
 
-def test_the_api_shape_is_unchanged(client):
+def test_the_api_shape_is_unchanged(client, monkeypatch):
+    from app import extract_api
+    monkeypatch_result = engine("gloves").extract("large nitrle glove 15 guage")
+    class Backend:
+        def predict(self, query):
+            return monkeypatch_result
+    monkeypatch.setattr(extract_api, "get_backend", lambda: Backend())
     body = client.post("/api/extract", json={"query": "large nitrle glove 15 guage"}).get_json()
     assert "_signals" not in json.dumps(body)
     for assertion in body["assertions"]:

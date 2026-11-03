@@ -1,66 +1,39 @@
-# Query attribute extraction endpoint.
-#
-#   POST /api/extract  {"query": "large nitrile glove 15 gauge"}
-#
-#
-# The extractor is imported on first use, not at boot: it loads spaCy and the catalog
-# artifact, which would otherwise slow every container start and make /healthz depend on
-# model files. A deployment without the fine-tuned weights still answers here, using the
-# catalog rules alone (see extractor/extract_ner.py).
+"""Flask adapter for the catalog-backed hybrid query predictor."""
 from flask import Blueprint, current_app, jsonify, request
 
+from .category_backend import RuntimeUnavailable, get_backend
+
 bp = Blueprint("extract", __name__, url_prefix="/api/extract")
-
 MAX_QUERY_CHARS = 512
-_engine = {}
-
-
-def _extractor():
-    if not _engine:
-        from . import extractor
-        _engine["extract"] = extractor.extract
-        _engine["spell_units"] = extractor.spell_units
-        _engine["model_available"] = extractor.model_available
-        _engine["models_available"] = extractor.models_available
-        _engine["trained_families"] = extractor.trained_families
-        _engine["family_names"] = extractor.family_names
-    return _engine
-
-
-def _param(*names):
-    body = (request.get_json(silent=True) or {}) if request.method == "POST" else request.args
-    return next((body.get(name) for name in names if body.get(name)), "")
 
 
 @bp.get("/health")
 def health():
     try:
-        engine = _extractor()
-        return jsonify(status="ok", model=engine["model_available"](),
-                       models=engine["models_available"](),
-                       families=engine["trained_families"]())
-    except Exception as exc:  # noqa: BLE001 - report degraded rather than 500
+        return jsonify(get_backend().health())
+    except RuntimeUnavailable as exc:
         current_app.logger.warning("extractor unavailable: %s", exc)
-        return jsonify(status="degraded", error=str(exc)), 503
+        return jsonify(status="degraded", backend="unavailable", model=False, error=str(exc)), 503
 
 
 @bp.route("", methods=["GET", "POST"])
 @bp.route("/", methods=["GET", "POST"])
 def extract():
-    query = str(_param("query", "q")).strip()
-    family = str(_param("family")).strip() or None
-    if not query:
-        return jsonify(error="provide a 'query'"), 400
+    body = request.get_json(silent=True) if request.method == "POST" else request.args
+    if not isinstance(body, dict):
+        return jsonify(error="provide a JSON object with a text 'query'"), 400
+    if any(name in body for name in ("family", "category")):
+        return jsonify(error="family/category overrides are unsupported; the extractor selects the category"), 400
+    query = body.get("query", body.get("q"))
+    if not isinstance(query, str) or not query.strip():
+        return jsonify(error="provide a nonempty text 'query'"), 400
     if len(query) > MAX_QUERY_CHARS:
-        return jsonify(error="query longer than %d characters" % MAX_QUERY_CHARS), 413
+        return jsonify(error=f"query longer than {MAX_QUERY_CHARS} characters"), 413
     try:
-        engine = _extractor()
-        if family and family not in engine["trained_families"]():
-            known = family in engine["family_names"]()
-            return jsonify(error=("family %r is configured but not trained" if known
-                                  else "unknown family %r") % family,
-                           families=engine["trained_families"]()), 400
-        return jsonify(engine["spell_units"](engine["extract"](query, family)))
-    except Exception as exc:  # noqa: BLE001 - a bad query must not take the service down
-        current_app.logger.exception("extraction failed")
-        return jsonify(error="extraction failed", detail=str(exc)), 500
+        return jsonify(get_backend().predict(query))
+    except RuntimeUnavailable as exc:
+        current_app.logger.warning("extractor unavailable: %s", exc)
+        return jsonify(error="extraction unavailable", detail=str(exc)), 503
+    except Exception:
+        current_app.logger.exception("hybrid extraction failed")
+        return jsonify(error="extraction failed"), 500

@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# attributeextractor BACKEND image (build context: ./backend).
+# attributeextractor BACKEND image (build context: ./app).
 #
 # Two-stage build: install dependencies into a venv in a build stage, then copy ONLY the
 # venv + app source into a slim final stage that runs gunicorn. Runs as a NON-ROOT UID with
 # a read-only root filesystem (the platform pod securityContext, .devops/chart) — nothing is
-# written to disk at runtime. Built by the platform CI (Kaniko, rootless) on the self-hosted
+# written outside the explicitly mounted workflow storage at runtime. Built by the platform CI (Kaniko, rootless) on the self-hosted
 # ARC runners. Build context = this dir (.devops/ci + resolve-components.sh set context).
 #
 # NO apt is needed: PyMySQL is pure-Python and Flask/gunicorn install as wheels, so there is
@@ -24,32 +24,37 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 
-COPY requirements.txt ./
+COPY requirements.txt requirements-hybrid.txt ./
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+    && /opt/venv/bin/pip install --no-cache-dir -r requirements-hybrid.txt
 
 # ---- final stage: slim runtime, non-root, read-only-fs friendly ----
 FROM harbor.capstone.uamishub.com/base-images/library/python:3.12-slim AS final
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    PORT=8080
+    PORT=8080 \
+    CAPSTONE_RUNTIME_DIR=/app/instance/hybrid-demo \
+    CAPSTONE_STORAGE_DIR=/var/lib/attributeextractor
 WORKDIR /app
 
 # Bring in the resolved dependencies (built once, copied read-only) and the app source.
 COPY --from=build /opt/venv /opt/venv
 COPY wsgi.py ./
 COPY app ./app
+COPY query_pipeline ./query_pipeline
+COPY annotation_workbook_generator ./annotation_workbook_generator
 
 # Run as a non-root UID (distroless "nonroot" convention) for least privilege; matches the
 # chart's runAsUser/runAsNonRoot. /opt/venv + /app are world-readable (COPY default).
+RUN mkdir -p /var/lib/attributeextractor && chown 65532:65532 /var/lib/attributeextractor && chmod 700 /var/lib/attributeextractor
 USER 65532:65532
 
 EXPOSE 8080
 
 # The platform injects PORT (chart base envs PORT=8080); honor it, defaulting to the
-# scaffolded port. `${PORT}` is a SHELL var (single brace) — nunjucks-safe. A single sync
-# worker keeps memory low; raise --workers/--threads as your app grows.
+# scaffolded port. `${PORT}` is a SHELL var (single brace) — nunjucks-safe. Both workers
+# share CAPSTONE_STORAGE_DIR and observe its transactional model selection.
 CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT} --workers 2 --threads 4 wsgi:app"]
 
 # ============================================================================

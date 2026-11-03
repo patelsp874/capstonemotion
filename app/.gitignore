@@ -43,3 +43,6 @@ instance/
 app/extractor/derived/*/ner/
 
 app/extractor/derived/*/dictionary_report.json
+
+# Legacy shared checkpoint stays local; configuration/tokenizer files remain source.
+/app/extractor/derived/ner/model.safetensors

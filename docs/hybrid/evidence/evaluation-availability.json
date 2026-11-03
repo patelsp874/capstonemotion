@@ -1,0 +1,22 @@
+{
+  "status": "unavailable",
+  "reason": "Independent accuracy cannot be established for every supplied runtime.",
+  "runtime_reasons": {
+    "integrated": "Complete inherited model and query-derived lookup training membership is unavailable."
+  },
+  "data": {
+    "query_groups": 540,
+    "reviewed_examples": 540,
+    "by_category": {
+      "Ball Bearings": 278,
+      "Gloves": 262
+    },
+    "query_set_sha256": "506a81db1209222309b4a432ff04b34f117b659fdd6b3c96805397219f911edc"
+  },
+  "category_selection": null,
+  "exact_span_attribute_extraction": null,
+  "accepted_extraction": null,
+  "review_needed_extraction": null,
+  "normalized_values": null,
+  "needed": "Provide complete training-query provenance, including inherited models and query-derived lookups, and a separate complete human-reviewed test workbook. Do not reuse training workbooks as a test."
+}

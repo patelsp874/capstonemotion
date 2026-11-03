@@ -1,0 +1,86 @@
+{
+  "kind": "verification mechanics, not accuracy",
+  "original_commit": "62fb2acb14d86a63aff8cafdbc3f1e09fc4ad41d",
+  "original_worktree_clean": true,
+  "original_files_checked": 165,
+  "original_files_changed": [],
+  "concurrent_requests": [
+    {
+      "query": "black nitrile gloves 5 mil",
+      "category": "Gloves",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "gloves without latex or nitrile",
+      "category": "Gloves",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "SKF 6205-2RS deep groove ball bearing",
+      "category": "Ball Bearings",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "bearing 25 mm bore 52 mm od",
+      "category": "Ball Bearings",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "black nitrile gloves 5 mil",
+      "category": "Gloves",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "gloves without latex or nitrile",
+      "category": "Gloves",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "SKF 6205-2RS deep groove ball bearing",
+      "category": "Ball Bearings",
+      "backend": "hybrid",
+      "status": 200
+    },
+    {
+      "query": "bearing 25 mm bore 52 mm od",
+      "category": "Ball Bearings",
+      "backend": "hybrid",
+      "status": 200
+    }
+  ],
+  "active_suite": {
+    "passed": 117,
+    "skipped": 1
+  },
+  "historical_suite_original_and_copy": {
+    "passed": 61,
+    "same_preexisting_failures": 7
+  },
+  "blank_review_workbooks": [
+    {
+      "category": "Gloves",
+      "queries": 18,
+      "trusted_examples": 0
+    },
+    {
+      "category": "Ball Bearings",
+      "queries": 12,
+      "trusted_examples": 0
+    }
+  ],
+  "browser_checks": [
+    "glove accepted/review display",
+    "bearing dimensions and unit conversions",
+    "Why evidence",
+    "JSON tabs and Copy confirmation",
+    "training page retained-map notice"
+  ],
+  "independent_review": "Three independent reviewers provided partial findings before account usage limits; findings reproduced and fixed, no completed clean-review verdict.",
+  "docker_image_build": "not run; Docker engine unavailable"
+}

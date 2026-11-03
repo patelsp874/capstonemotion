@@ -83,47 +83,8 @@ def test_a_quantity_reaches_the_catalog_through_unit_conversion(query, value, un
     assert bore["candidates"][0]["converted"] == {"value": value, "unit": unit}
 
 
-def test_api_reports_family_and_refuses_unknown_ones(client):
-    resp = client.post("/api/extract", json={"query": "bearing without snap ring"})
-    assert resp.status_code == 200
-    assert resp.get_json()["family"]["name"] == "bearings"
-
-    resp = client.get("/api/extract?query=gloves&family=forklifts")
-    assert resp.status_code == 400
-    assert "bearings" in resp.get_json()["families"]
-
-
-@pytest.mark.parametrize("query, unit, converted", [
-    ("bearing 25.4 mm bore", "millimeters", {"value": 1.0, "unit": "inch"}),
-    ("bearing 1 inch bore", "inch", None),
-    ("bearing max temp 120c", "degrees Celsius", {"value": 248.0, "unit": "degrees Fahrenheit"}),
-    ("bearing 5 kgf load", "kilograms-force", {"value": 11.0231, "unit": "pounds-force"}),
-    ("bearing 10000 rpm", "revolutions per minute", None),
-    ("6 mil nitrile gloves", "millimeters", None),
-    ("6 oz cotton glove", "ounces", None),
-    ("large nitrile glove 15 gauge", "gauge", None),
-])
-def test_api_spells_units_out_in_full(client, query, unit, converted):
-    body = client.post("/api/extract", json={"query": query}).get_json()
-    [top] = [a["candidates"][0] for a in body["assertions"] if "unit" in a["candidates"][0]]
-    assert top["unit"] == unit
-    assert top.get("converted") == converted
-
-
-@pytest.mark.parametrize("query, value", [
-    ("6 mil nitrile gloves", 0.1524),
-    ("5 mil nitrile gloves", 0.127),
-])
-def test_api_standardizes_mil_to_millimeters(client, query, value):
-    body = client.post("/api/extract", json={"query": query}).get_json()
-    [top] = [a["candidates"][0] for a in body["assertions"] if "unit" in a["candidates"][0]]
-    assert (top["value"], top["unit"]) == (value, "millimeters")
-
-
-def test_api_health_lists_trained_families(client):
-    body = client.get("/api/extract/health").get_json()
-    assert sorted(body["families"]) == sorted(family_names())
-    assert set(body["models"]) == set(family_names())
+# Serving/API coverage now lives in test_category_api.py. The remaining tests
+# exercise the historical offline extractor, which is not called by Flask.
 
 
 def test_temperature_converts_with_its_offset():

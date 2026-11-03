@@ -1,11 +1,12 @@
 """Load the annotated query set. Schema lives in config.json, never here."""
 import openpyxl
+from pathlib import Path
 
 from .train import ROOT, derived_path, load_config
 
 
 def ner_dir(cfg):
-    return derived_path(cfg, "ner")
+    return Path(cfg["ner_path"]) if cfg.get("ner_path") else derived_path(cfg, "ner")
 
 
 def load_gold(cfg=None):
