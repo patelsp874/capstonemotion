@@ -198,7 +198,7 @@ class HybridBackend:
                         "request_type": REQUESTS.get(assertion["op"], "Wanted"),
                         "status": assertion["status"], "source": assertion.get("source", "rules"),
                         "evidence": candidate.get("evidence", []), "unit": unit,
-                        "converted": candidate.get("converted"),
+                        "converted": candidate.get("converted"), "range": candidate.get("range"),
                         "normalization": "human-reviewed normalization" if "reviewed_normalized_value" in candidate else
                         "Motion value rule" if candidate.get("normalized") else "catalog-backed hybrid"}
                 item["alternatives"] = [{
