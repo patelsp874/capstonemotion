@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 import pytest
 
 from app.extractor import extract
@@ -75,3 +76,19 @@ def test_the_api_shape_is_unchanged(client, monkeypatch):
     for assertion in body["assertions"]:
         assert set(assertion) >= {"span", "text", "op", "status", "source", "candidates"}
         assert {"attribute", "value", "confidence", "evidence"} <= set(assertion["candidates"][0])
+
+
+def test_training_learns_which_evidence_predicts_a_correct_pick():
+    from app.extractor.calibrate import MEASURES
+    from app.extractor.train_calibrator import fit, predict
+
+    model, overruled = FEATURES.index("model"), FEATURES.index("overruled")
+    X = np.zeros((40, len(FEATURES)))
+    X[:, model] = np.linspace(-3, 3, 40)
+    X[::4, overruled] = 1.0
+    y = ((X[:, model] > 0) & (X[:, overruled] == 0)).astype(float)
+    fitted = fit(X, y, l2=1.0, max_iterations=100, tolerance=1e-6)
+
+    assert fitted["weights"][model] > 0 > fitted["weights"][overruled]
+    assert fitted["scale"][overruled] == 1.0 and "overruled" not in MEASURES
+    assert predict(fitted, X[y == 1]).mean() > predict(fitted, X[y == 0]).mean()
