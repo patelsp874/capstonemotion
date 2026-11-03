@@ -83,3 +83,18 @@ def test_a_model_span_inside_a_known_measurement_still_widens(monkeypatch):
     reading = next(a for a in engine("gloves").extract("0.15 mm gloves")["assertions"]
                    if a["candidates"][0]["attribute"] == "Thickness")
     assert reading["text"] == "0.15 mm"
+
+
+@pytest.mark.parametrize("signals", [{"model": .99, "edits": .1}, {"model": .99, "overruled": True},
+                                     {"model": .99, "uncatalogued": True}])
+def test_without_a_trained_score_risky_values_wait_for_a_person(signals):
+    cfg = {"family_name": "same", "accept_threshold": .7, "review_threshold": .35}
+    candidate = {"attribute": "Color", "value": "Red", "confidence": .5, "evidence": [], "_signals": signals}
+    assert Calibrator(cfg).finalize([{"candidates": [candidate]}])[0]["status"] == "needs_review"
+
+
+def test_without_a_trained_score_a_plain_value_is_still_accepted():
+    cfg = {"family_name": "same", "accept_threshold": .7, "review_threshold": .35}
+    candidate = {"attribute": "Color", "value": "Red", "confidence": .5, "evidence": [],
+                 "_signals": {"model": .99, "rows": 10, "share": 1.0}}
+    assert Calibrator(cfg).finalize([{"candidates": [candidate]}])[0]["status"] == "accepted"

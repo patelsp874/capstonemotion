@@ -92,3 +92,17 @@ def test_training_learns_which_evidence_predicts_a_correct_pick():
     assert fitted["weights"][model] > 0 > fitted["weights"][overruled]
     assert fitted["scale"][overruled] == 1.0 and "overruled" not in MEASURES
     assert predict(fitted, X[y == 1]).mean() > predict(fitted, X[y == 0]).mean()
+
+
+def test_a_cross_validation_fold_with_one_outcome_does_not_stop_training():
+    from app.extractor.train_calibrator import cross_validate, fold_of
+
+    queries = ["query %d" % n for n in range(60)]
+    X = np.zeros((60, len(FEATURES)))
+    X[:, FEATURES.index("model")] = np.linspace(-3, 3, 60)
+    held_out = fold_of(queries[0], 5)
+    y = np.array([0.0 if fold_of(q, 5) == held_out else 1.0 for q in queries])
+    settings = {"folds": 5, "l2": 1.0, "max_iterations": 100, "tolerance": 1e-6}
+    predicted = cross_validate(X, y, queries, settings)
+    assert ((0.0 <= predicted) & (predicted <= 1.0)).all()
+    assert predicted[y == 0.0].max() == 1.0

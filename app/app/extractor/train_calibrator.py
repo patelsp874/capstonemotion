@@ -48,7 +48,11 @@ def cross_validate(X, y, queries, settings):
     predicted = np.zeros(len(y))
     for fold in range(settings["folds"]):
         test = folds == fold
-        if test.any() and (~test).any():
+        if not test.any() or test.all():
+            continue
+        if len(set(y[~test])) < 2:
+            predicted[test] = y[~test].mean()
+        else:
             predicted[test] = predict(fit(X[~test], y[~test], *options), X[test])
     return predicted
 
@@ -129,6 +133,8 @@ def main(family, gold_path=None):
 
     X = np.array([feature_values(signals, clip) for signals, _ in rows])
     y = np.array([correct for _, correct in rows])
+    if len(set(y)) < 2:
+        raise SystemExit("%s needs both correct and wrong examples to learn from" % cfg["family_name"])
     uncalibrated = [Calibrator(cfg).probability(signals) for signals, _ in rows]
     fitted = fit(X, y, settings["l2"], settings["max_iterations"], settings["tolerance"])
     fitted.update(features=FEATURES, family=cfg["family_name"],

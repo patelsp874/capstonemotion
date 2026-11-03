@@ -27,6 +27,10 @@ def was_corrected(signals):
     return bool(signals.get("repaired")) or signals.get("edits", 0.0) > 0
 
 
+def needs_a_trained_score(signals):
+    return was_corrected(signals) or bool(signals.get("overruled") or signals.get("uncatalogued"))
+
+
 def log_odds(probability, clip):
     probability = min(max(probability, clip), 1 - clip)
     return math.log(probability / (1 - probability))
@@ -124,6 +128,8 @@ class Calibrator:
             if top_signals is not None:
                 assertion["status"] = status(top["confidence"], self.cfg)
                 if assertion["status"] == "rejected" and was_corrected(top_signals):
+                    assertion["status"] = "needs_review"
+                if assertion["status"] == "accepted" and not self.fitted and needs_a_trained_score(top_signals):
                     assertion["status"] = "needs_review"
             if review_required and (was_in_review or assertion.get("status") == "accepted"):
                 assertion["status"] = "needs_review"

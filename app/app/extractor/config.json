@@ -57,7 +57,6 @@
     "out_of_range_penalty": 0.3,
     "unit_mismatch_penalty": 0.3,
     "measurement_tolerance": 0.005,
-    "range_max_spread": 10,
     "edit_budget_bands": [
       [
         6,
@@ -197,9 +196,8 @@
       "ºf": "f"
     },
     "range_patterns": [
-      "\\bbetween\\s+(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)?\\s+and\\s+(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)",
-      "(?:\\bfrom\\s+)?(?<![\\w.])(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)?\\s*(?:\\bto\\b|\\bthrough\\b|-|\u2013)\\s*(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[°º][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)",
-      "(?<![\\w./-])(?P<low>\\d+)\\s*[-\u2013]\\s*(?P<high>\\d+)(?![\\w./-])"
+      "\\bbetween\\s+(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)?\\s+and\\s+(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)",
+      "(?:\\bfrom\\s+)?(?<![\\w.])(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)?\\s*(?:\\bto\\b|\\bthrough\\b|-|\u2013)\\s*(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)"
     ],
     "unit_standard": {
       "mil": [
@@ -397,7 +395,6 @@
     "secondary_min_share": 0.2,
     "local_window": 2,
     "determined_min_share": 0.8,
-    "determined_min_evidence": 0.2,
     "default": "gloves"
   },
   "taxonomy": {
