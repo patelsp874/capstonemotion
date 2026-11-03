@@ -3,6 +3,8 @@ set -e
 cd -- "${0:A:h}/app"
 if [[ -x ../.venv/bin/python ]]; then
   HYBRID_PYTHON=../.venv/bin/python
+elif [[ -x .venv/bin/python ]]; then
+  HYBRID_PYTHON=.venv/bin/python
 elif [[ -x '/Users/luketedford/Documents/Capstone Code/.venv/bin/python' ]]; then
   HYBRID_PYTHON='/Users/luketedford/Documents/Capstone Code/.venv/bin/python'
 else
