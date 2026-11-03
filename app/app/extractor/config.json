@@ -28,6 +28,14 @@
   "accept_threshold": 0.7,
   "review_threshold": 0.35,
   "top_k": 3,
+  "calibration": {
+    "path": "calibration.json",
+    "l2": 1.0,
+    "folds": 5,
+    "max_iterations": 100,
+    "tolerance": 1e-06,
+    "probability_clip": 0.001
+  },
   "synonyms": {
     "holdout_pct": 30,
     "min_count": 10,
@@ -49,13 +57,6 @@
     "out_of_range_penalty": 0.3,
     "unit_mismatch_penalty": 0.3,
     "measurement_tolerance": 0.005,
-    "confidence_floor": 0.5,
-    "confidence_span": 0.45,
-    "confidence_ceiling": 0.95,
-    "evidence_saturates_at": 100,
-    "fuzzy_penalty_per_edit": 0.25,
-    "fuzzy_penalty_floor": 0.45,
-    "repaired_unit_penalty": 0.75,
     "edit_budget_bands": [
       [
         6,
@@ -171,6 +172,94 @@
       "°f": "f",
       "ºc": "c",
       "ºf": "f"
+    },
+    "unit_standard": {
+      "mil": [
+        "mm",
+        0.0254
+      ]
+    },
+    "unit_names": {
+      "mil": [
+        "mil",
+        "mil"
+      ],
+      "in": [
+        "inch",
+        "inches"
+      ],
+      "ft": [
+        "foot",
+        "feet"
+      ],
+      "mm": [
+        "millimeter",
+        "millimeters"
+      ],
+      "cm": [
+        "centimeter",
+        "centimeters"
+      ],
+      "m": [
+        "meter",
+        "meters"
+      ],
+      "oz": [
+        "ounce",
+        "ounces"
+      ],
+      "lb": [
+        "pound",
+        "pounds"
+      ],
+      "g": [
+        "gram",
+        "grams"
+      ],
+      "kg": [
+        "kilogram",
+        "kilograms"
+      ],
+      "ga": [
+        "gauge",
+        "gauge"
+      ],
+      "psi": [
+        "pound per square inch",
+        "pounds per square inch"
+      ],
+      "f": [
+        "degree Fahrenheit",
+        "degrees Fahrenheit"
+      ],
+      "c": [
+        "degree Celsius",
+        "degrees Celsius"
+      ],
+      "n": [
+        "newton",
+        "newtons"
+      ],
+      "kn": [
+        "kilonewton",
+        "kilonewtons"
+      ],
+      "lbf": [
+        "pound-force",
+        "pounds-force"
+      ],
+      "kgf": [
+        "kilogram-force",
+        "kilograms-force"
+      ],
+      "rpm": [
+        "revolution per minute",
+        "revolutions per minute"
+      ],
+      "°": [
+        "degree",
+        "degrees"
+      ]
     },
     "unit_bases": {
       "mil": [

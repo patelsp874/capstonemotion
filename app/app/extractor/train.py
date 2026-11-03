@@ -26,7 +26,21 @@ _CONFIG = json.loads(CONFIG_PATH.read_text())
 UNIT_ALIAS = _CONFIG["language"]["unit_spellings"]
 UNIT_BASE = {alias: (base[0], base[1], base[2] if len(base) > 2 else 0.0)
              for alias, base in _CONFIG["language"]["unit_bases"].items()}
+UNIT_NAMES = _CONFIG["language"]["unit_names"]
+UNIT_STANDARD = _CONFIG["language"]["unit_standard"]
 BOOL_SET = set(_CONFIG["language"]["boolean_values"])
+
+
+def unit_name(unit, value=None):
+    singular, plural = UNIT_NAMES.get(unit, (unit, unit))
+    return singular if value == 1 else plural
+
+
+def standard_quantity(value, unit):
+    if unit not in UNIT_STANDARD:
+        return value, unit
+    standard, factor = UNIT_STANDARD[unit]
+    return round(value * factor, 4), standard
 
 
 def _merged(shared, override):
