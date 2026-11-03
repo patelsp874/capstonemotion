@@ -23,6 +23,10 @@ def status(confidence, cfg):
     return "rejected"
 
 
+def was_corrected(signals):
+    return bool(signals.get("repaired")) or signals.get("edits", 0.0) > 0
+
+
 def log_odds(probability, clip):
     probability = min(max(probability, clip), 1 - clip)
     return math.log(probability / (1 - probability))
@@ -113,12 +117,14 @@ class Calibrator:
             review_required = assertion.pop("_review_required", False)
             was_in_review = assertion.get("status") == "needs_review"
             top = assertion["candidates"][0]
-            top_is_scored = "_signals" in top
+            top_signals = top.get("_signals")
             for candidate in assertion["candidates"] + assertion.get("implies", []):
                 if "_signals" in candidate:
                     self.score_candidate(candidate)
-            if top_is_scored:
+            if top_signals is not None:
                 assertion["status"] = status(top["confidence"], self.cfg)
+                if assertion["status"] == "rejected" and was_corrected(top_signals):
+                    assertion["status"] = "needs_review"
             if review_required and (was_in_review or assertion.get("status") == "accepted"):
                 assertion["status"] = "needs_review"
         return assertions
