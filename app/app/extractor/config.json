@@ -34,7 +34,9 @@
     "folds": 5,
     "max_iterations": 100,
     "tolerance": 1e-06,
-    "probability_clip": 0.001
+    "probability_clip": 0.001,
+    "min_examples": 125,
+    "min_held_out_queries": 10
   },
   "synonyms": {
     "holdout_pct": 30,

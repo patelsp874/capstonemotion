@@ -7,7 +7,7 @@ We decided to fix these with better training data, not more rules. Rules that st
 ## How to close an issue
 
 1. Add the label or annotated examples.
-2. Retrain with **Train extractor**, then retrain the confidence model with `python -m app.extractor.train_calibrator`.
+2. Retrain with **Train extractor** or `python -m app.hybrid_training train`. This also fits the confidence model; check that `confidence_model` says `calibrated`.
 3. Re-run the query here and record the new result.
 4. Judge the change on real, human-checked searches, not only the queries in this file. Many of them were written by hand to test edge cases.
 
@@ -76,6 +76,8 @@ This only affects a deployment without model weights. More Thickness catalog row
 ## Confidence model
 
 - **Training labels are mostly AI-made.** The glove workbook's annotator is `Codex (AI)`, and how much a person reviewed it hasn't been checked. The model learns right from wrong from these labels.
+- **Exact reviewed phrases skip the confidence model.** In a retrained category, a phrase that exactly matches a reviewed value gets a fixed score equal to `accept_threshold`, 0.7, and is accepted (`extract_hybrid.py`). "25 mm bore" went from 0.969 to 0.7 this way in a test retrain. Decide whether these should be scored like every other reading.
+- **Held-out queries may not be independent.** Training reserves queries from new model training, but the inherited checkpoint's training queries are unknown, so it may already have seen some of them. A confidence model fitted on those would trust the model too much.
 - **There is no true test set.** The glove confidence model trains on its development queries, so its accuracy numbers are partly in-sample.
 - **The overruled weight is learned from too little.** −4.214 comes from 10 glove rows, all word values such as "pig" and "goatskin". It also rejects measurements (Priority 1). Adding measurement labels should remove most of those overrules.
 - **Some weights look odd.** For gloves, `uncatalogued` is +0.795 and `rows` is −0.067. `repaired`, `illegal` and `converted` are 0.0 because the training rows have no examples that separate them. For bearings, `overruled`, `uncatalogued`, `repaired`, `illegal` and `converted` are all 0.0.

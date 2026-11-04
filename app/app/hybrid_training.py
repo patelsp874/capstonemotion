@@ -550,6 +550,37 @@ def snapshot_config(config, folder):
     return snapshot
 
 
+def gold_queries(rows, category):
+    return [(row["query"], sorted((label["start"], label["end"], label["attribute"] if label["role"] == "ATTRIBUTE" else label["role"])
+                                  for label in row["labels"]))
+            for row in rows if row["category"] == category]
+
+
+def calibrate_categories(config_path, identities, fit, reserved):
+    from .extractor import train
+    from .extractor.extract_hybrid import engine
+    from .extractor.train_calibrator import NotEnoughExamples, learn
+    outcomes = {}
+    with train.use_runtime(Path(config_path).resolve()):
+        for name, identity in identities.items():
+            cfg = train.load_config(identity)
+            if not cfg.get("calibration", {}).get("path"):
+                continue
+            held_out = gold_queries(reserved, name)
+            every = held_out + gold_queries(fit, name)
+            labels = sorted({label for _, spans in every for _, _, label in spans})
+            try:
+                fitted = learn(engine(identity), cfg, held_out, every, labels)
+            except NotEnoughExamples as exc:
+                outcomes[name] = {"status": "uncalibrated", "reason": str(exc)}
+                continue
+            write_json(train.derived_path(cfg, cfg["calibration"]["path"]), fitted)
+            outcomes[name] = {"status": "calibrated", "examples": fitted["examples"], "correct": fitted["correct"],
+                              "held_out_queries": fitted["held_out_queries"], "all_queries": fitted["all_queries"],
+                              "cross_validated": fitted["cross_validated"]}
+    return outcomes
+
+
 def train_candidate(config, output):
     from .extractor import train
     from .hybrid_backend import HybridBackend
@@ -587,7 +618,7 @@ def train_candidate(config, output):
             settings["families"][retained_entry["id"]].setdefault("display_name", retained_entry["name"])
         profiles_path = staging / settings["family"]["profile_path"]
         profiles = json.loads(profiles_path.read_text()) if profiles_path.exists() else {}
-        audits = {}
+        audits, identities = {}, {}
         for item in config["categories"]:
             parent = next((entry for entry in entries if entry["name"].casefold() == item["name"].casefold()), None)
             identity = parent["id"] if parent else re.sub(r"[^a-z0-9]+", "-", item["name"].casefold()).strip("-") + "-" + hashlib.sha256(item["name"].encode()).hexdigest()[:8]
@@ -662,8 +693,10 @@ def train_candidate(config, output):
             # A parent calibrator was fitted to different model/catalogue scores.
             # Retain it only for untouched categories carried forward verbatim.
             if cfg.get("calibration"):
-                family_cfg["calibration"] = deepcopy(cfg["calibration"])
-                family_cfg["calibration"]["path"] = None
+                family_cfg["calibration"] = {**train._CONFIG["calibration"], **cfg["calibration"],
+                                             "path": train._CONFIG["calibration"]["path"]}
+                (staging / "derived" / identity / family_cfg["calibration"]["path"]).unlink(missing_ok=True)
+            identities[item["name"]] = identity
             if "category_aliases" in item:
                 family_cfg["category_aliases"] = item["category_aliases"]
             family_cfg.update(display_name=item["name"], ner_path=model_path,
@@ -700,19 +733,26 @@ def train_candidate(config, output):
                       "source_input_sha256": [{"category": item["name"],
                                                **{key: digest(Path(item[key])) for key in ("dictionary", "catalog", "attribute_map") if item.get(key)}}
                                               for item in config["categories"]]}
-        files = {str(path.relative_to(staging)): digest(path) for path in staging.rglob("*") if path.is_file()}
-        write_json(staging / "runtime.json", {"format_version": 2, "backend": "hybrid", "config_path": config_relative,
-                   "categories": entries, "files": files, "reviewed_queries": len(fit), "provenance": provenance})
-        # A real model forward pass is part of validation, never an accuracy score.
-        candidate = HybridBackend(staging)
-        candidate.health()
-        for category in audits:
-            candidate.predict(next(row["query"] for row in fit if row["category"] == category))
+        def publish():
+            files = {str(path.relative_to(staging)): digest(path) for path in staging.rglob("*")
+                     if path.is_file() and path != staging / "runtime.json"}
+            write_json(staging / "runtime.json", {"format_version": 2, "backend": "hybrid", "config_path": config_relative,
+                       "categories": entries, "files": files, "reviewed_queries": len(fit), "provenance": provenance})
+            # A real model forward pass is part of validation, never an accuracy score.
+            candidate = HybridBackend(staging)
+            candidate.health()
+            for category in audits:
+                candidate.predict(next(row["query"] for row in fit if row["category"] == category))
+            release_runtime_cache(staging)
+        publish()
+        confidence = calibrate_categories(staging / config_relative, identities, fit, reserved)
         release_runtime_cache(staging)
+        publish()
         staging.rename(output)
         evaluation = {"status": "unavailable", "reason": "Inherited DistilBERT and historical search-log training queries are unknown; reserved groups cannot establish independent accuracy.",
                       "fit_queries": len(fit), "reserved_queries": len(reserved),
-                      "reserved_never_fit_in_this_run": True, "score_note": "Training loss and evidence scores are not accuracy."}
+                      "reserved_never_fit_in_this_run": True, "confidence_model": confidence,
+                      "score_note": "Training loss and evidence scores are not accuracy."}
         audit_path = output.parent / (output.name + "-training-audit.json")
         write_json(audit_path, {"summary": summary, "categories": audits, "evaluation": evaluation,
                    "fit_examples": fit, "reserved_examples": reserved, "sources": provenance["sources"],

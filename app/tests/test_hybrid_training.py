@@ -6,7 +6,7 @@ from pathlib import Path
 from openpyxl import Workbook
 import pytest
 
-from app.hybrid_training import (approved_map, encode_reviewed, fit_distilbert, internal_mapping,
+from app.hybrid_training import (approved_map, encode_reviewed, fit_distilbert, gold_queries, internal_mapping,
                                  query_digest, reviewed_values, snapshot_config, split_reviewed,
                                  train_candidate, training_summary, write_json)
 from query_pipeline.workbooks import TOKEN
@@ -113,6 +113,11 @@ def test_reserved_groups_and_conflicting_normalizations_are_separate():
     assert support["conflicts"] and "request_type" not in support["attributes"]["Color"]["blue"]
 
 
+def test_reviewed_labels_become_confidence_training_spans():
+    rows = [example(), example(query="red widgets", text="widgets", role="PRODUCT_TYPE", attribute=None), {**example(), "category": "Other"}]
+    assert gold_queries(rows, "Widgets") == [("blue widgets", [(0, 4, "Color")]), ("red widgets", [(4, 11, "PRODUCT_TYPE")])]
+
+
 def test_no_invented_size_mapping_and_unapproved_map_rejected(tmp_path, tiny_checkpoint):
     config = new_category(tmp_path, tiny_checkpoint)
     write_json(tmp_path / "dictionary.json", ["Size"])
@@ -141,7 +146,10 @@ def test_actual_tiny_candidate_compiles_catalog_and_reserves_groups(tmp_path, ti
     registry = json.loads((tmp_path / "candidate/runtime.json").read_text())
     category = registry["categories"][0]["id"]
     serving = json.loads((tmp_path / "candidate/extractor.json").read_text())
-    assert serving["families"][category]["calibration"]["path"] is None
+    assert serving["families"][category]["calibration"]["path"] == "calibration.json"
+    assert not (tmp_path / f"candidate/derived/{category}/calibration.json").exists()
+    assert result["evaluation"]["confidence_model"]["Widgets"]["status"] == "uncalibrated"
+    assert "held-out queries" in result["evaluation"]["confidence_model"]["Widgets"]["reason"]
     model = json.loads((tmp_path / f"candidate/derived/{category}/model.json").read_text())
     assert model["forms"]["blue"]["attrs"]["Color"] == 1
     assert registry["provenance"]["review_confirmation"]["confirmed_on"] == "2026-10-22"
@@ -180,6 +188,48 @@ def test_parent_categories_and_files_survive_adding_category(tmp_path, tiny_chec
     snapshot = snapshot_config(config, tmp_path / "snapshot")
     assert snapshot["parent_runtime"] == "parent-runtime"
     assert digest(tmp_path / "snapshot/parent-runtime/derived/same/model.json") == expected
+
+
+def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_checkpoint, monkeypatch):
+    from app.hybrid_backend import HybridBackend
+    rows = [({"model": .9, "share": .9, "rows": 5}, 1.), ({"model": .2, "share": .1, "rows": 1}, 0.)] * 100
+    monkeypatch.setattr("app.extractor.train_calibrator.collect_examples",
+                        lambda *args: (rows, [f"query {index}" for index in range(len(rows))]))
+    monkeypatch.setattr("app.hybrid_training.gold_queries", lambda *args: [("blue widgets", [])] * 12)
+    config = new_category(tmp_path, tiny_checkpoint)
+    result = train_candidate(config, tmp_path / "candidate")
+    outcome = result["evaluation"]["confidence_model"]["Widgets"]
+    assert outcome["status"] == "calibrated" and outcome["examples"] == 200
+    assert outcome["held_out_queries"] == 12 and outcome["all_queries"] == 24
+    registry = json.loads((tmp_path / "candidate/runtime.json").read_text())
+    category = registry["categories"][0]["id"]
+    assert f"derived/{category}/calibration.json" in registry["files"]
+    backend = HybridBackend(tmp_path / "candidate")
+    assert backend.health()["categories"] == ["Widgets"]
+    prediction = backend.predict("blue widgets")
+    scored = prediction["extractions"] + prediction["review_candidates"]
+    assert scored and all(item["score_type"] == "calibrated evidence score" for item in scored)
+
+
+def test_retraining_a_category_drops_its_parent_confidence_model(tmp_path, tiny_checkpoint):
+    from test_hybrid_runtime_core import refresh_inventory, seed
+    from app.extractor.calibrate import FEATURES
+    from app.hybrid_backend import HybridBackend
+    config = new_category(tmp_path, tiny_checkpoint)
+    parent = seed(tmp_path / "parent-calibrated")
+    write_json(parent / "derived/same/calibration.json", {"features": FEATURES, "mean": [0.] * len(FEATURES),
+               "scale": [1.] * len(FEATURES), "weights": [0.] * len(FEATURES), "bias": 10.})
+    refresh_inventory(parent)
+    item = config["categories"][0]
+    item.pop("catalog")
+    item.pop("attribute_map")
+    item["name"] = "Same"
+    review_book(Path(item["workbooks"][0]), "Same")
+    config["parent_runtime"] = str(parent)
+    result = train_candidate(config, tmp_path / "retrained")
+    assert not (tmp_path / "retrained/derived/same/calibration.json").exists()
+    assert result["evaluation"]["confidence_model"]["Same"]["status"] == "uncalibrated"
+    assert HybridBackend(tmp_path / "retrained").health()["categories"] == ["Same"]
 
 
 def test_case_only_reviewed_dictionary_union_has_one_approved_spelling(tmp_path, tiny_checkpoint):

@@ -106,3 +106,17 @@ def test_a_cross_validation_fold_with_one_outcome_does_not_stop_training():
     predicted = cross_validate(X, y, queries, settings)
     assert ((0.0 <= predicted) & (predicted <= 1.0)).all()
     assert predicted[y == 0.0].max() == 1.0
+
+
+@pytest.mark.parametrize("held_out, rows, message", [
+    (0, 0, "held-out queries"),
+    (1, 1, "examples to learn from"),
+    (1, 4, "both correct and wrong"),
+])
+def test_too_little_data_does_not_fit_a_confidence_model(monkeypatch, held_out, rows, message):
+    from app.extractor import train_calibrator
+    settings = {"min_held_out_queries": 1, "min_examples": 2, "probability_clip": .001}
+    monkeypatch.setattr(train_calibrator, "collect_examples",
+                        lambda *args: ([({"model": .9}, 1.)] * rows, ["query"] * rows))
+    with pytest.raises(train_calibrator.NotEnoughExamples, match=message):
+        train_calibrator.learn(None, {"family_name": "gloves", "calibration": settings}, [("q", [])] * held_out, [], [])

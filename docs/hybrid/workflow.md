@@ -42,7 +42,13 @@ python -m app.hybrid_training train --config instance/training.json --output ins
 
 Each export holds `reviewed.xlsx`, `dictionary.json` and `manifest.json`, plus `catalog.*` and `attribute_map.json` when the category has an approved catalogue. The manifest records the category, reviewer names, counts and file checksums. The command refuses a changed or missing file and refuses two exports of one category with different dictionaries or catalogues, so people sharing a category need one approval. Exports contain real search queries, and pushing them overrides the usual practice of keeping raw review inputs out of git.
 
-Training the extractor does not retrain the confidence model. See [confidence-issues.md](confidence-issues.md).
+## Confidence scores after training
+
+Training also fits a new confidence model for each retrained category, on both **Train extractor** and the command line. Categories that were not retrained keep theirs. The model reading comes only from the queries held out of training, and rule readings come from all reviewed queries. The result is under `confidence_model` in the training output and in **Evaluation results** on **Train extractor**.
+
+A category with fewer than 10 held-out queries or 125 examples stays `uncalibrated`, which takes about 50 reviewed queries at the default 20% holdout. Its scores are then raw model evidence, and corrected or uncatalogued values go to review instead of being accepted. Both limits are `min_held_out_queries` and `min_examples` in `config.json`, chosen from a learning curve on the existing gold data: scores stopped moving at about 50 queries, or 125 to 150 examples.
+
+Open problems are in [confidence-issues.md](confidence-issues.md).
 
 ## Command-line use
 

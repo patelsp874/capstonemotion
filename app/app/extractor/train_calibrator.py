@@ -108,44 +108,60 @@ def labelled_examples(engine, query, spans, labels, use_model):
     return rows
 
 
-def collect_examples(engine, data, labels, cfg):
-    held_out = data.get(cfg["gold"]["dev_split"], [])
-    every = held_out + data.get(cfg["gold"]["train_split"], [])
+class NotEnoughExamples(ValueError):
+    pass
+
+
+def collect_examples(engine, held_out, every, labels):
     rows, queries = [], []
     for split, use_model in ((held_out, True), (every, False)):
         for query, spans in split:
             found = labelled_examples(engine, query, spans, labels, use_model)
             rows += found
             queries += [query] * len(found)
-    return rows, queries, len(held_out), len(every)
+    return rows, queries
+
+
+def learn(engine, cfg, held_out, every, labels):
+    settings = cfg["calibration"]
+    clip = settings["probability_clip"]
+    name = cfg["family_name"]
+    if len(held_out) < settings["min_held_out_queries"]:
+        raise NotEnoughExamples("%s has %d held-out queries and needs %d"
+                                % (name, len(held_out), settings["min_held_out_queries"]))
+    rows, queries = collect_examples(engine, held_out, every, labels)
+    if len(rows) < settings["min_examples"]:
+        raise NotEnoughExamples("%s has %d examples to learn from and needs %d"
+                                % (name, len(rows), settings["min_examples"]))
+    X = np.array([feature_values(signals, clip) for signals, _ in rows])
+    y = np.array([correct for _, correct in rows])
+    if len(set(y)) < 2:
+        raise NotEnoughExamples("%s needs both correct and wrong examples to learn from" % name)
+    uncalibrated = [Calibrator(cfg).probability(signals) for signals, _ in rows]
+    fitted = fit(X, y, settings["l2"], settings["max_iterations"], settings["tolerance"])
+    fitted.update(features=FEATURES, family=name,
+                  examples=len(y), correct=int(y.sum()),
+                  held_out_queries=len(held_out), all_queries=len(every),
+                  cross_validated={"uncalibrated": errors(uncalibrated, y, clip),
+                                   "calibrated": errors(cross_validate(X, y, queries, settings), y, clip)})
+    return fitted
 
 
 def main(family, gold_path=None):
     cfg = load_config(family)
     if gold_path:
         cfg = dict(cfg, gold=dict(cfg["gold"], path=str(Path(gold_path).resolve())))
-    settings = cfg["calibration"]
-    clip = settings["probability_clip"]
     data, labels = load_gold(cfg)
-    rows, queries, held_out, every = collect_examples(Engine(cfg["family_name"]), data, labels, cfg)
-    if not rows:
-        raise SystemExit("no assertions to learn from for %s" % cfg["family_name"])
-
-    X = np.array([feature_values(signals, clip) for signals, _ in rows])
-    y = np.array([correct for _, correct in rows])
-    if len(set(y)) < 2:
-        raise SystemExit("%s needs both correct and wrong examples to learn from" % cfg["family_name"])
-    uncalibrated = [Calibrator(cfg).probability(signals) for signals, _ in rows]
-    fitted = fit(X, y, settings["l2"], settings["max_iterations"], settings["tolerance"])
-    fitted.update(features=FEATURES, family=cfg["family_name"],
-                  examples=len(y), correct=int(y.sum()),
-                  held_out_queries=held_out, all_queries=every,
-                  cross_validated={"uncalibrated": errors(uncalibrated, y, clip),
-                                   "calibrated": errors(cross_validate(X, y, queries, settings), y, clip)})
-    path = derived_path(cfg, settings["path"])
+    held_out = data.get(cfg["gold"]["dev_split"], [])
+    every = held_out + data.get(cfg["gold"]["train_split"], [])
+    try:
+        fitted = learn(Engine(cfg["family_name"]), cfg, held_out, every, labels)
+    except NotEnoughExamples as exc:
+        raise SystemExit(str(exc))
+    path = derived_path(cfg, cfg["calibration"]["path"])
     path.write_text(json.dumps(fitted, indent=2) + "\n")
 
-    print("%s: %d examples, %d correct" % (cfg["family_name"], len(y), y.sum()))
+    print("%s: %d examples, %d correct" % (cfg["family_name"], fitted["examples"], fitted["correct"]))
     print("error before and after: %s" % fitted["cross_validated"])
     for name, weight in sorted(zip(FEATURES, fitted["weights"]), key=lambda pair: -abs(pair[1])):
         print("  %-20s %+.3f" % (name, weight))
