@@ -32,6 +32,7 @@
     $('pending-query').disabled = blocked || !batch || !batch.cards.some(c => !c.decision);
     $('review-batch').disabled = blocked;
     $('export-review').disabled = blocked || !batch || !batch.counts.eligible;
+    $('team-export-review').disabled = blocked || !batch || !batch.counts.eligible;
     $('discard-review').hidden = !dirty;
     $('discard-review').disabled = saving;
     document.querySelectorAll('[data-review-status]').forEach(b => { b.disabled = saving; });
@@ -205,6 +206,18 @@
       target.append(safeLink(result.workbook,'Download approved workbook'),document.createTextNode(' · ')); const link = node('a','Open Train extractor'); link.href = '/training'; target.append(link); target.hidden = false;
       message('Saved snapshot with ' + batch.counts.eligible + ' human-approved queries. Pending, unsure and skipped queries are excluded.');
     } catch(error) { saveState('Snapshot failed'); message(error.message,true); }
+    finally { saving = false; controls(); }
+  });
+  $('team-export-review').addEventListener('click',async () => {
+    if (dirty || saving) return;
+    saving = true; controls(); saveState('Exporting human-approved queries…');
+    try {
+      const result = await api('/review-batches/' + encodeURIComponent(batch.id) + '/team-export',{});
+      batch = result.batch; renderCard();
+      const target = $('review-export-result'); target.replaceChildren(node('p','Export saved to ' + result.folder + '. Push that folder, or send the zip.'));
+      target.append(safeLink(result.zip,'Download zip')); target.hidden = false;
+      message('Exported ' + batch.counts.eligible + ' human-approved queries. ' + (batch.counts.total - batch.counts.eligible) + ' not approved were left out.');
+    } catch(error) { saveState('Export failed'); message(error.message,true); }
     finally { saving = false; controls(); }
   });
   window.addEventListener('beforeunload',event => { if (dirty || saving) { event.preventDefault(); event.returnValue = ''; } });
