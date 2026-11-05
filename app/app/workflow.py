@@ -405,6 +405,20 @@ def export_review_batch(batch_id):
         return jsonify(workbook=workbook, batch=batch_public(storage, connection, batch, approval)), 201
 
 
+@bp.post(PREFIX + "/review-batches/<batch_id>/team-export")
+def team_export_review_batch(batch_id):
+    from .annotation_review import batch_public, export_batch
+    from .review_exports import export_for_team, export_root
+    storage = store()
+    with storage.transaction() as connection:
+        batch = storage.get(connection, "review_batch", batch_id)
+        category = storage.get(connection, "category", batch["category_id"])
+        approval = fresh_approval(storage, connection, category)
+        workbook = export_batch(storage, connection, batch, category, approval)
+        exported = export_for_team(storage, connection, batch, category, approval, workbook, export_root(current_app))
+        return jsonify(batch=batch_public(storage, connection, batch, approval), **exported), 201
+
+
 def training_config(storage, connection, payload):
     selections = payload.get("selections")
     if not isinstance(selections, list) or not selections:

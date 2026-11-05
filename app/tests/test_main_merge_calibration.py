@@ -53,14 +53,40 @@ def test_calibration_is_selected_per_runtime_not_family_name(tmp_path):
 
 
 @pytest.mark.parametrize('guard', [{'illegal': True}, {'repaired': True}, {'edits': .1}, {'overruled': True}])
-def test_calibration_cannot_override_categorical_review_guards(guard):
+def test_status_comes_from_the_score_whatever_the_signals(guard):
     cfg = {'family_name': 'same', 'accept_threshold': .7, 'review_threshold': .35}
     candidate = {'attribute': 'Color', 'value': 'Red', 'confidence': .9, 'evidence': [],
                  '_signals': {'model': .99, **guard}}
     result = Calibrator(cfg, fitted()).finalize([{'candidates': [candidate], 'status': 'accepted'}])
     assert candidate['confidence'] > .99
-    assert result[0]['status'] == 'needs_review'
+    assert result[0]['status'] == 'accepted'
     assert '_signals' not in candidate
+
+
+def test_a_corrected_typo_reaches_extractions_on_its_score(tmp_path):
+    root = calibrated_runtime(tmp_path)
+    path = root / 'derived/same/model.json'
+    model = json.loads(path.read_text())
+    model['forms']['crimson'] = {'display': 'Crimson', 'attrs': {'Color': 100}}
+    write_json(path, model)
+    refresh_inventory(root)
+    result = HybridBackend(root).predict('red crimsn gloves')
+    assert next(a for a in result['assertions'] if a['text'] == 'crimsn')['status'] == 'accepted'
+    assert any(item.get('text') == 'crimsn' for item in result['extractions'])
+    assert not any(item.get('text') == 'crimsn' for item in result['review_candidates'])
+
+
+@pytest.mark.parametrize('query, repaired', [('8 mil', None), ('1 mil', None), ('18 mli', '18 mil'), ('1.8 mil', None)])
+def test_fuzzy_matching_never_changes_digits(tmp_path, query, repaired):
+    root = calibrated_runtime(tmp_path)
+    path = root / 'derived/same/model.json'
+    model = json.loads(path.read_text())
+    model['forms']['18 mil'] = {'display': '18 mil', 'attrs': {'Thickness': 9}}
+    write_json(path, model)
+    refresh_inventory(root)
+    with use_runtime(root / 'extractor.json'):
+        hit = extract_hybrid.engine('same').rules._fuzzy_lookup(query, 2)
+    assert (hit[0] if hit else None) == repaired
 
 
 def test_calibration_does_not_reapprove_conflicting_reviewed_values():

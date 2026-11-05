@@ -34,7 +34,9 @@
     "folds": 5,
     "max_iterations": 100,
     "tolerance": 1e-06,
-    "probability_clip": 0.001
+    "probability_clip": 0.001,
+    "min_examples": 125,
+    "min_held_out_queries": 10
   },
   "synonyms": {
     "holdout_pct": 30,
@@ -141,6 +143,28 @@
     "boolean_true": "Yes",
     "unit_spellings": {
       "\"": "in",
+      "foot": "ft",
+      "feet": "ft",
+      "millimeter": "mm",
+      "millimeters": "mm",
+      "millimetre": "mm",
+      "millimetres": "mm",
+      "centimeter": "cm",
+      "centimeters": "cm",
+      "centimetre": "cm",
+      "centimetres": "cm",
+      "meter": "m",
+      "meters": "m",
+      "metre": "m",
+      "metres": "m",
+      "pound": "lb",
+      "pounds": "lb",
+      "gram": "g",
+      "grams": "g",
+      "kilogram": "kg",
+      "kilograms": "kg",
+      "kilonewton": "kn",
+      "kilonewtons": "kn",
       "c": "c",
       "cm": "cm",
       "f": "f",
@@ -173,6 +197,10 @@
       "ºc": "c",
       "ºf": "f"
     },
+    "range_patterns": [
+      "\\bbetween\\s+(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)?\\s+and\\s+(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)",
+      "(?:\\bfrom\\s+)?(?<![\\w.])(?P<low>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<first>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)?\\s*(?:\\bto\\b|\\bthrough\\b|-|\u2013)\\s*(?P<high>\\d+\\s+\\d+/\\d+|\\d+-\\d+/\\d+|\\d+(?:\\.\\d+)?(?:/\\d+)?|\\.\\d+)\\s*(?P<unit>\"|[\u00b0\u00ba][^\\W\\d_]*|[^\\W\\d_]+)(?!\\w)"
+    ],
     "unit_standard": {
       "mil": [
         "mm",
@@ -263,8 +291,8 @@
     },
     "unit_bases": {
       "mil": [
-        "mil",
-        1.0
+        "mm",
+        0.0254
       ],
       "in": [
         "mm",

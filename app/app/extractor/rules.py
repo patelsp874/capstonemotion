@@ -38,6 +38,7 @@ def _is_negator(token):
 # Words a negation can reach across: "doesn't HAVE nitrile", "no nitrile OR latex".
 # A content word cannot be crossed, or the negation would run past its phrase.
 FILLER_POS = {"VERB", "AUX", "ADP", "CCONJ", "DET", "PART", "PRON", "SCONJ"}
+DIGITS = re.compile(r"\d+")
 
 
 def _is_filler(token):
@@ -74,6 +75,11 @@ def _op_for(doc, span):
         preceding = window[:found.start()].split()
         return INVERTED[op] if preceding and preceding[-1] in NEGATORS else op
     return "eq"
+
+
+def continues_as_unit(doc, end):
+    return (end + 1 < len(doc) and doc[end].text in {"-", "/"}
+            and doc[end + 1].norm_ in UNIT_BASE)
 
 
 class Rules:
@@ -209,6 +215,10 @@ class Rules:
         low = bisect.bisect_left(listed, (quantity[0] - slack,))
         high = bisect.bisect_right(listed, (quantity[0] + slack, "\uffff"))
         return [key for _, key, unit in listed[low:high] if unit != quantity[2]]
+
+    def fits_observed_range(self, attribute, quantity):
+        bounds = self.ranges.get("%s|%s" % (attribute, quantity[1]))
+        return not bounds or bounds[0] == bounds[1] or bounds[0] <= quantity[0] <= bounds[1]
 
     def _entry_for(self, key):
         """Form entry, merging the bare-number reading: cells write '15', prose writes '15 Gauge'."""
@@ -411,8 +421,10 @@ class Rules:
         pool = self.pool_by_width.get(width)
         if not budget or not pool:
             return None
-        hits = process.extract(text, pool, scorer=OSA.distance, score_cutoff=budget,
-                               limit=None)
+        digits = DIGITS.findall(text)
+        hits = [hit for hit in process.extract(text, pool, scorer=OSA.distance,
+                                               score_cutoff=budget, limit=None)
+                if DIGITS.findall(hit[0]) == digits]
         if not hits:
             return None
         key, distance, _ = min(hits, key=lambda h: (h[1], -self._total(h[0]), h[0]))
@@ -553,8 +565,7 @@ class Rules:
                 op = "ne"
             assertions.append({"span": [span.start_char, span.end_char], "text": span.text,
                                "op": op, "status": status(candidates[0]["confidence"], self.cfg),
-                               "candidates": candidates, "attested": not typo,
-                               "_review_required": bool(typo)})
+                               "candidates": candidates, "attested": not typo})
             consumed.update(range(span.start, span.end))
         assertions.sort(key=lambda a: a["span"])
         if calibrated:

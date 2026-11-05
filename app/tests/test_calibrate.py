@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 import pytest
 
 from app.extractor import extract
@@ -75,3 +76,47 @@ def test_the_api_shape_is_unchanged(client, monkeypatch):
     for assertion in body["assertions"]:
         assert set(assertion) >= {"span", "text", "op", "status", "source", "candidates"}
         assert {"attribute", "value", "confidence", "evidence"} <= set(assertion["candidates"][0])
+
+
+def test_training_learns_which_evidence_predicts_a_correct_pick():
+    from app.extractor.calibrate import MEASURES
+    from app.extractor.train_calibrator import fit, predict
+
+    model, overruled = FEATURES.index("model"), FEATURES.index("overruled")
+    X = np.zeros((40, len(FEATURES)))
+    X[:, model] = np.linspace(-3, 3, 40)
+    X[::4, overruled] = 1.0
+    y = ((X[:, model] > 0) & (X[:, overruled] == 0)).astype(float)
+    fitted = fit(X, y, l2=1.0, max_iterations=100, tolerance=1e-6)
+
+    assert fitted["weights"][model] > 0 > fitted["weights"][overruled]
+    assert fitted["scale"][overruled] == 1.0 and "overruled" not in MEASURES
+    assert predict(fitted, X[y == 1]).mean() > predict(fitted, X[y == 0]).mean()
+
+
+def test_a_cross_validation_fold_with_one_outcome_does_not_stop_training():
+    from app.extractor.train_calibrator import cross_validate, fold_of
+
+    queries = ["query %d" % n for n in range(60)]
+    X = np.zeros((60, len(FEATURES)))
+    X[:, FEATURES.index("model")] = np.linspace(-3, 3, 60)
+    held_out = fold_of(queries[0], 5)
+    y = np.array([0.0 if fold_of(q, 5) == held_out else 1.0 for q in queries])
+    settings = {"folds": 5, "l2": 1.0, "max_iterations": 100, "tolerance": 1e-6}
+    predicted = cross_validate(X, y, queries, settings)
+    assert ((0.0 <= predicted) & (predicted <= 1.0)).all()
+    assert predicted[y == 0.0].max() == 1.0
+
+
+@pytest.mark.parametrize("held_out, rows, message", [
+    (0, 0, "held-out queries"),
+    (1, 1, "examples to learn from"),
+    (1, 4, "both correct and wrong"),
+])
+def test_too_little_data_does_not_fit_a_confidence_model(monkeypatch, held_out, rows, message):
+    from app.extractor import train_calibrator
+    settings = {"min_held_out_queries": 1, "min_examples": 2, "probability_clip": .001}
+    monkeypatch.setattr(train_calibrator, "collect_examples",
+                        lambda *args: ([({"model": .9}, 1.)] * rows, ["query"] * rows))
+    with pytest.raises(train_calibrator.NotEnoughExamples, match=message):
+        train_calibrator.learn(None, {"family_name": "gloves", "calibration": settings}, [("q", [])] * held_out, [], [])

@@ -22,6 +22,34 @@ Reviewed span/value pairs build **category- and attribute-scoped lookups** from 
 
 Query groups are reserved before fitting either model weights or reviewed lookups. Known parent training hashes cannot become reserves, and previous reserve hashes remain locked across category updates. Inherited checkpoints or historical search-log artifacts with unknown query membership keep evaluation unavailable even when the current split is disjoint.
 
+## Sharing reviews between laptops
+
+Each person reviews their own category on their own laptop, then the team trains one model from all of the reviews. Weights are not merged.
+
+1. On **Review AI annotations**, choose **Export for the team**. Only approved and explicitly empty queries are included. Exporting the same batch again replaces its earlier export.
+2. Share the export in one of two ways:
+   - **Push:** the app saves it to `app/review_exports/<category>/<batch>/`, which git tracks. Commit and push that folder.
+   - **Send:** download the zip and send it. The receiver unzips it inside `app/review_exports/`.
+3. One person collects every export, checks them and trains from the `app` folder:
+
+```sh
+python -m app.review_exports --parent-runtime instance/hybrid-demo --output instance/training.json
+python -m app.hybrid_training validate --config instance/training.json
+python -m app.hybrid_training train --config instance/training.json --output instance/hybrid-team-v1
+```
+
+4. Share the new runtime folder outside git, because its weights are too large to push. Start it with `start_demo.py --runtime-dir` and the folder's path.
+
+Each export holds `reviewed.xlsx`, `dictionary.json` and `manifest.json`, plus `catalog.*` and `attribute_map.json` when the category has an approved catalogue. The manifest records the category, reviewer names, counts and file checksums. The command refuses a changed or missing file and refuses two exports of one category with different dictionaries or catalogues, so people sharing a category need one approval. Exports contain real search queries, and pushing them overrides the usual practice of keeping raw review inputs out of git.
+
+## Confidence scores after training
+
+Training also fits a new confidence model for each retrained category, on both **Train extractor** and the command line. Categories that were not retrained keep theirs. The model reading comes only from the queries held out of training, and rule readings come from all reviewed queries. The result is under `confidence_model` in the training output and in **Evaluation results** on **Train extractor**.
+
+A category with fewer than 10 held-out queries or 125 examples stays `uncalibrated`, which takes about 50 reviewed queries at the default 20% holdout. Its scores are then raw model evidence, and corrected or uncatalogued values go to review instead of being accepted. Both limits are `min_held_out_queries` and `min_examples` in `config.json`, chosen from a learning curve on the existing gold data: scores stopped moving at about 50 queries, or 125 to 150 examples.
+
+Open problems are in [confidence-issues.md](confidence-issues.md).
+
 ## Command-line use
 
 The same approved map can be produced with:
