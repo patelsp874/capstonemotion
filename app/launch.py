@@ -20,6 +20,7 @@ EXTRACTOR = APP / "app" / "extractor" / "derived"
 RUNTIME = "instance/hybrid-demo"
 STORAGE = "instance/hybrid-workflow"
 MINIMUM_PYTHON = (3, 12)
+NEWEST_PYTHON = (3, 14)
 FIRST_PORT = 8082
 PORTS_TO_TRY = 20
 STARTUP_SECONDS = 600
@@ -33,11 +34,22 @@ def environment_python(environment, windows=os.name == "nt"):
     return environment / ("Scripts/python.exe" if windows else "bin/python")
 
 
-def runs(python):
+def python_version(python):
     try:
-        return subprocess.run([str(python), "-c", ""], capture_output=True).returncode == 0
+        done = subprocess.run([str(python), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], capture_output=True, text=True)
     except OSError:
-        return False
+        return None
+    if done.returncode:
+        return None
+    return tuple(int(part) for part in done.stdout.strip().split("."))
+
+
+def supported(version):
+    return MINIMUM_PYTHON <= tuple(version[:2]) <= NEWEST_PYTHON
+
+
+def supported_range():
+    return "Python %d.%d to %d.%d" % (*MINIMUM_PYTHON, *NEWEST_PYTHON)
 
 
 def existing_python():
@@ -45,19 +57,23 @@ def existing_python():
         if not environment.exists():
             continue
         python = environment_python(environment)
-        if runs(python):
-            return python
-        raise CannotStart("%s was made on another computer or is broken. Delete that folder and start again." % environment)
+        version = python_version(python)
+        if version is None:
+            raise CannotStart("%s was made on another computer or is broken. Delete that folder and start again." % environment)
+        if not supported(version):
+            raise CannotStart("%s was made with Python %d.%d, but the app needs %s. Delete that folder and start again."
+                              % (environment, version[0], version[1], supported_range()))
+        return python
     return None
 
 
 def create_environment(version=None):
     version = version or sys.version_info
-    if tuple(version[:2]) < MINIMUM_PYTHON:
-        raise CannotStart("Python %d.%d or newer is needed, and this is %d.%d. Install it from https://www.python.org/downloads/"
-                          % (*MINIMUM_PYTHON, version[0], version[1]))
+    if not supported(version):
+        raise CannotStart("The app needs %s, and this is Python %d.%d. Install Python %d.%d from https://www.python.org/downloads/ and start again."
+                          % (supported_range(), version[0], version[1], *NEWEST_PYTHON))
     environment = ROOT / ".venv"
-    print("Creating a Python environment in %s..." % environment, flush=True)
+    print("Creating a Python %d.%d environment in %s..." % (version[0], version[1], environment), flush=True)
     venv.create(environment, with_pip=True)
     return environment_python(environment)
 

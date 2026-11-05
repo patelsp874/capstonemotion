@@ -95,9 +95,28 @@ def test_environment_python_differs_by_system():
     assert launch.environment_python(Path("venv"), windows=False) == Path("venv/bin/python")
 
 
-def test_old_python_gets_a_clear_message():
-    with pytest.raises(launch.CannotStart, match="3.12 or newer"):
-        launch.create_environment(version=(3, 9))
+@pytest.mark.parametrize("version", [(3, 9), (3, 11), (3, 15)])
+def test_an_unsupported_python_gets_a_clear_message(version):
+    with pytest.raises(launch.CannotStart, match="needs Python 3.12 to 3.14"):
+        launch.create_environment(version=version)
+
+
+def test_an_environment_made_with_an_unsupported_python_must_be_replaced(tmp_path, monkeypatch):
+    (tmp_path / ".venv").mkdir()
+    monkeypatch.setattr(launch, "ROOT", tmp_path)
+    monkeypatch.setattr(launch, "python_version", lambda python: (3, 15))
+    with pytest.raises(launch.CannotStart, match="made with Python 3.15"):
+        launch.existing_python()
+
+
+def test_the_python_version_is_read_from_the_environment():
+    assert launch.python_version(Path(sys.executable)) == tuple(sys.version_info[:2])
+    assert launch.python_version(Path("no-such-python")) is None
+
+
+def test_the_windows_launcher_prefers_supported_pythons():
+    text = (ROOT / "Start Hybrid Demo.bat").read_text(encoding="utf-8")
+    assert text.index("3.13 3.12 3.14") < text.index("py -3 -c")
 
 
 def test_a_broken_environment_is_reported_not_deleted(tmp_path, monkeypatch):
