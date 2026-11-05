@@ -82,11 +82,15 @@ def credentials(env_file=ENV_FILE, interactive=None):
     keys = {name: os.environ.get(name) or saved.get(name) for name in KEY_NAMES}
     if all(keys.values()):
         return keys
-    if not (sys.stdin.isatty() if interactive is None else interactive):
-        raise CannotFetch("The read-only key for the model weights is missing. Ask your team for it, then add %s and %s to %s."
+    missing = CannotFetch("The read-only key for the model weights is missing. Ask your team for it, then add %s and %s to %s."
                           % (KEY_NAMES[0], KEY_NAMES[1], env_file))
+    if not (sys.stdin.isatty() if interactive is None else interactive):
+        raise missing
     print("The model weights need the team's read-only Cloudflare key. Ask a teammate for it. It is saved only on this computer.", flush=True)
-    keys = {KEY_NAMES[0]: input("Access Key ID: ").strip(), KEY_NAMES[1]: getpass.getpass("Secret Access Key (hidden): ").strip()}
+    try:
+        keys = {KEY_NAMES[0]: input("Access Key ID: ").strip(), KEY_NAMES[1]: getpass.getpass("Secret Access Key (hidden): ").strip()}
+    except EOFError:
+        raise missing from None
     if not all(keys.values()):
         raise CannotFetch("Both parts of the key are needed.")
     save_keys(env_file, keys)

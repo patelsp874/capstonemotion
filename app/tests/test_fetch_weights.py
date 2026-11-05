@@ -208,3 +208,15 @@ def test_missing_certificates_are_named_not_retried(tmp_path):
     with pytest.raises(fetch.CannotFetch, match="certificate list"):
         fetch.download(MANIFEST, ENTRY, KEYS, tmp_path, untrusted, quiet, pause=quiet)
     assert len(calls) == 1
+
+
+def test_no_typed_answer_gives_the_missing_key_message(tmp_path, monkeypatch):
+    for name in fetch.KEY_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+    def closed(prompt):
+        raise EOFError
+    monkeypatch.setattr("builtins.input", closed)
+    with pytest.raises(fetch.CannotFetch, match="read-only key"):
+        fetch.credentials(tmp_path / ".env", interactive=True)
+    assert not (tmp_path / ".env").exists()
