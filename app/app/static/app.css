@@ -1,0 +1,7 @@
+:root { --paper:#F6F7F5; --panel:#FFF; --ink:#1B2430; --steel:#5B6B7B; --line:#D5DBE0; --hivis:#F2C230; --ok:#2F7D4F; --review:#A86A12; --not:#B23B3B; --body:"Barlow","Helvetica Neue",Arial,sans-serif; --display:"Barlow Semi Condensed","Barlow","Arial Narrow",sans-serif; --mono:"IBM Plex Mono",Menlo,Consolas,monospace; }
+* { box-sizing:border-box; }
+html { scroll-padding-top:72px; }
+body { margin:0; background:var(--paper); color:var(--ink); font:400 17px/1.5 var(--body); }
+main { max-width:980px; margin:0 auto; padding:40px 24px 80px; }
+[hidden] { display:none !important; }
+@media (max-width:600px) { main { padding:24px 18px 60px; } }

@@ -1,7 +1,6 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const page = document.body.dataset.page;
   const apiRoot = '/api/workflow';
   let state = {categories: [], jobs: [], active_categories: []};
   let profile = null;
@@ -11,6 +10,9 @@
   let pollTimer = null;
   let pollError = '';
   let renderedJobsKey = null;
+  let draftTimer = null;
+  let draftPending = false;
+  let draftFailed = false;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -24,8 +26,8 @@
     target.className = 'feedback' + (kind ? ' ' + kind : '');
     target.hidden = !message;
   }
-  async function request(path, body, method) {
-    const options = {method: method || (body === undefined ? 'GET' : 'POST'), headers: {}};
+  async function request(path, body, method, keepalive) {
+    const options = {method: method || (body === undefined ? 'GET' : 'POST'), headers: {}, keepalive: !!keepalive};
     if (body !== undefined) {
       options.headers['X-Workflow-Request'] = '1';
       if (body instanceof FormData) options.body = body;
@@ -53,10 +55,12 @@
       button.disabled = false;
       button.removeAttribute('aria-busy');
       button.textContent = previous;
-      if (page === 'training') updateTrainButton();
+      updateTrainButton();
     }
   }
-  function selectedCategory() { return state.categories.find(item => item.id === $('category').value); }
+  function selectedCategory(select) { return state.categories.find(item => item.id === $(select).value); }
+  function remembered(key) { try { return localStorage.getItem(key) || ''; } catch (_) { return ''; } }
+  function remember(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* Optional convenience only. */ } }
   function fillSelect(select, items, placeholder, preferred) {
     const previous = preferred === undefined ? select.value : preferred;
     select.replaceChildren();
@@ -114,26 +118,42 @@
     if (!silent) feedback('');
     return value;
   }
-  function renderCategorySelect(preferred) {
+  function renderCategorySelect(select, preferred) {
     const queryCategory = new URLSearchParams(location.search).get('category');
-    fillSelect($('category'), state.categories, 'Choose a category', preferred === undefined ? ($('category').value || queryCategory || '') : preferred);
+    fillSelect($(select), state.categories, 'Choose a category', preferred === undefined ? ($(select).value || queryCategory || remembered('capstone-' + select)) : preferred);
+    remember('capstone-' + select, $(select).value);
   }
   function inputKind(input, kind) {
     const aliases = {catalog: ['catalog', 'catalogue'], queries: ['queries', 'query'], atc: ['atc', 'atc_pairs']};
     return (aliases[kind] || [kind]).includes(input.kind);
   }
-  function workbookCategoryChanged() {
-    const category = selectedCategory();
-    $('generation-fields').disabled = !category;
-    $('generation-result').hidden = true;
+  function savedInputOptions(category, keepChoices) {
     const inputs = category ? (category.inputs || []) : [];
     ['catalog', 'queries', 'atc'].forEach(kind => {
       const items = inputs.filter(item => inputKind(item, kind));
       if (kind === 'catalog' && category && category.catalog && !items.some(item => item.id === category.catalog.id)) items.push(category.catalog);
-      fillSelect($(kind + '-reuse'), items, kind === 'atc' ? 'No add-to-cart pairs' : 'Choose saved ' + (kind === 'catalog' ? 'catalogue' : 'queries'), kind === 'catalog' && category && category.catalog ? category.catalog.id : '');
-      $(kind + '-file').value = '';
+      fillSelect($(kind + '-reuse'), items, kind === 'atc' ? 'No add-to-cart pairs' : 'Choose saved ' + (kind === 'catalog' ? 'catalogue' : 'queries'), keepChoices ? undefined : (kind === 'catalog' && category && category.catalog ? category.catalog.id : ''));
     });
-    const fresh = !!(category && category.approval && category.approval.fresh && category.approval.map);
+  }
+  function hasFreshMap(category) { return !!(category && category.approval && category.approval.fresh && category.approval.map); }
+  function syncWorkbooks() {
+    const before = $('workbook-category').value;
+    renderCategorySelect('workbook-category');
+    if ($('workbook-category').value !== before) return workbookCategoryChanged();
+    const category = selectedCategory('workbook-category');
+    savedInputOptions(category, true);
+    $('approved-option').disabled = !hasFreshMap(category);
+    if ($('approved-option').disabled) $('generation-kind').value = 'false';
+    renderGenerationHistory(category);
+  }
+  function workbookCategoryChanged() {
+    const category = selectedCategory('workbook-category');
+    $('generation-fields').disabled = !category;
+    $('generation-result').hidden = true;
+    remember('capstone-workbook-category', $('workbook-category').value);
+    savedInputOptions(category, false);
+    ['catalog', 'queries', 'atc'].forEach(kind => { $(kind + '-file').value = ''; });
+    const fresh = hasFreshMap(category);
     $('approved-option').disabled = !fresh;
     $('generation-kind').value = 'false';
     $('category-info').textContent = !category ? 'Select or create a category to begin.' : fresh ? 'Current catalogue has an approved map. Choose draft or approved names below.' : 'This category needs catalogue attribute-map review. Start with a draft workbook.';
@@ -153,8 +173,8 @@
     });
   }
   function initWorkbooks() {
-    renderCategorySelect(); workbookCategoryChanged();
-    $('category').addEventListener('change', workbookCategoryChanged);
+    renderCategorySelect('workbook-category'); workbookCategoryChanged();
+    $('workbook-category').addEventListener('change', workbookCategoryChanged);
     $('category-form').addEventListener('submit', event => {
       event.preventDefault();
       const name = $('category-name').value.trim();
@@ -163,7 +183,7 @@
         const response = await request('/categories', {name});
         const category = response.category || response;
         await loadState(true);
-        renderCategorySelect(category.id);
+        renderCategorySelect('workbook-category', category.id);
         workbookCategoryChanged();
         $('category-name').value = '';
         feedback('Category created. Add its catalogue and queries below.', 'success');
@@ -171,7 +191,7 @@
     });
     $('generate-form').addEventListener('submit', event => {
       event.preventDefault();
-      const category = selectedCategory();
+      const category = selectedCategory('workbook-category');
       if (!category) return feedback('Choose a category first.', 'error');
       const data = new FormData(event.target);
       ['catalog', 'queries', 'atc'].forEach(kind => {
@@ -184,7 +204,7 @@
       busy($('generate-button'), 'Generating workbook…', async () => {
         const result = await request('/categories/' + encodeURIComponent(category.id) + '/generate', data);
         await loadState(true);
-        renderCategorySelect(category.id); workbookCategoryChanged();
+        renderCategorySelect('workbook-category', category.id); workbookCategoryChanged();
         renderGeneration($('generation-result'), result);
         feedback('Workbook generated. Download it below; review the attribute map before annotating a draft.', 'success');
       });
@@ -202,7 +222,7 @@
     const index = editor.ruleIndex++;
     const value = node('input'); value.id = 'split-value-' + editor.index + '-' + index; value.value = rule ? rule.value : ''; value.placeholder = 'Exact catalogue value';
     const attribute = node('input'); attribute.id = 'split-attribute-' + editor.index + '-' + index; attribute.value = rule ? rule.attribute : ''; attribute.placeholder = 'Canonical attribute'; attribute.maxLength = 80; attribute.setAttribute('list', 'attribute-names');
-    const remove = node('button', '', 'Remove'); remove.type = 'button'; remove.setAttribute('aria-label', 'Remove split rule for ' + editor.field.source); remove.addEventListener('click', () => row.remove());
+    const remove = node('button', '', 'Remove'); remove.type = 'button'; remove.setAttribute('aria-label', 'Remove split rule for ' + editor.field.source); remove.addEventListener('click', () => { row.remove(); scheduleDraft(); });
     row.append(editorField('Exact value', value), editorField('Map to attribute', attribute), remove);
     editor.rules.append(row);
     return {value, attribute};
@@ -233,7 +253,7 @@
     split.append(editorField('Optional fallback attribute for all other values', fallback), rules, add); panel.append(split);
     const editor = {field, index, panel, decision, canonical, canonicalWrapper, split, fallback, rules, ruleIndex:0};
     add.addEventListener('click', () => { const row = addSplitRule(editor); row.value.focus(); });
-    if (field.hasApprovedDecision) {
+    if (field.hasDecision) {
       decision.value = field.decision || '';
       if (field.decision === 'split') {
         fallback.value = field.attribute || '';
@@ -244,10 +264,9 @@
       canonicalWrapper.hidden = !['keep', 'map'].includes(decision.value);
       split.hidden = decision.value !== 'split';
       if (decision.value === 'split' && !rules.childElementCount) addSplitRule(editor);
-      $('confirm-reviewed').checked = false;
       updateFieldCount();
     }
-    decision.addEventListener('change', update);
+    decision.addEventListener('change', () => { $('confirm-reviewed').checked = false; update(); });
     panel.addEventListener('input', () => { $('confirm-reviewed').checked = false; updateFieldCount(); });
     update();
     return editor;
@@ -261,52 +280,120 @@
     $('approval-form').hidden = false;
     $('approval-result').hidden = true;
     $('confirm-reviewed').checked = false;
-    $('reviewed-by').value = '';
     $('field-search').value = '';
     $('profile-heading').textContent = value.catalog_filename || 'Catalogue profile';
     $('profile-meta').textContent = value.catalog_rows + ' catalogue rows · ' + value.fields.length + ' fields · SHA-256 ' + value.catalog_sha256;
     $('profile-approval').textContent = value.approved ? 'A current approved map is loaded. Review all decisions again before approving changes.' : 'These are unapproved suggestions. Choose a decision for every field and name the human reviewer.';
-    const category = selectedCategory();
+    const category = selectedCategory('attribute-category');
     const batches = (category.generated || []).filter(item => !item.catalog_id || (category.catalog && item.catalog_id === category.catalog.id));
     fillSelect($('approval-generation'), batches.map((item, index) => ({id:item.id, label:(item.workbook && item.workbook.name ? item.workbook.name : 'Batch ' + (index + 1)) + ' · ' + (item.kind || 'draft')})), 'Choose the batch to rebuild');
     if (batches.length) $('approval-generation').value = batches[batches.length - 1].id;
+    const draft = value.draft;
+    if (draft && batches.some(item => item.id === draft.generation_id)) $('approval-generation').value = draft.generation_id;
+    if (draft && draft.reviewed_by) $('map-reviewer').value = draft.reviewed_by;
     const attributeNames = $('attribute-names'); attributeNames.replaceChildren();
     const names = new Set(value.fields.map(field => field.suggested_name));
-    (value.approved_fields || []).forEach(field => { if (field.attribute) names.add(field.attribute); (field.split_rules || []).forEach(rule => names.add(rule.attribute)); });
+    [...(value.approved_fields || []), ...(draft ? draft.fields : [])].forEach(field => { if (field.attribute) names.add(field.attribute); (field.split_rules || []).forEach(rule => names.add(rule.attribute)); });
     Array.from(names).filter(Boolean).sort().forEach(name => { const option = node('option'); option.value = name; attributeNames.append(option); });
     fieldEditors = [];
     const list = $('field-list'); list.replaceChildren();
     const approvedFields = new Map((value.approved_fields || []).map(field => [field.source, field]));
-    value.fields.forEach((suggestion, index) => { const approved = approvedFields.get(suggestion.source); const field = approved ? {...suggestion, ...approved, hasApprovedDecision:true} : suggestion; const editor = createFieldEditor(field, index); fieldEditors.push(editor); list.append(editor.panel); });
+    const draftFields = new Map((draft ? draft.fields : []).map(field => [field.source, field]));
+    value.fields.forEach((suggestion, index) => { const chosen = draftFields.get(suggestion.source) || approvedFields.get(suggestion.source); const field = chosen ? {...suggestion, ...chosen, hasDecision:true} : suggestion; const editor = createFieldEditor(field, index); fieldEditors.push(editor); list.append(editor.panel); });
     updateFieldCount();
+    draftFailed = false;
+    $('discard-draft').hidden = !draft;
+    $('draft-state').textContent = draft ? 'Restored your saved draft from ' + new Date(draft.saved_at * 1000).toLocaleString() + '.' : 'Your decisions save automatically as a draft.';
+  }
+  function currentFields() {
+    return fieldEditors.map(editor => ({source:editor.field.source, decision:editor.decision.value, attribute:editor.decision.value === 'split' ? editor.fallback.value.trim() : editor.canonical.value.trim(), split_rules:Array.from(editor.rules.children).map(row => { const inputs = row.querySelectorAll('input'); return {value:inputs[0].value.trim(), attribute:inputs[1].value.trim()}; })}));
+  }
+  function draftPath(categoryId) { return '/categories/' + encodeURIComponent(categoryId) + '/attribute-draft'; }
+  function scheduleDraft() {
+    if (!profile) return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 400);
+    draftPending = true;
+  }
+  async function saveDraft(leaving) {
+    clearTimeout(draftTimer);
+    if (!profile || !draftPending) return;
+    draftPending = false;
+    const categoryId = profile.category_id;
+    const data = {catalog_sha256:profile.catalog_sha256, fields:currentFields(), reviewed_by:$('map-reviewer').value.trim(), generation_id:$('approval-generation').value, saved_at:Date.now() / 1000};
+    const small = JSON.stringify(data).length < 60000;
+    try {
+      await request(draftPath(categoryId), {draft:data}, undefined, leaving === true && small);
+      draftFailed = false;
+      const category = state.categories.find(item => item.id === categoryId);
+      if (category) category.attribute_draft = true;
+      if (profile && profile.category_id === categoryId) {
+        $('discard-draft').hidden = false;
+        $('draft-state').textContent = 'Draft saved at ' + new Date().toLocaleTimeString() + '.';
+      }
+    } catch (error) {
+      draftFailed = true;
+      if (profile && profile.category_id === categoryId) $('draft-state').textContent = 'Draft not saved: ' + error.message;
+    }
+  }
+  function loadProfile() {
+    const category = selectedCategory('attribute-category');
+    if (!category) return feedback('Choose a category with a saved catalogue and query batch.', 'error');
+    return busy($('load-profile'), 'Profiling catalogue…', async () => {
+      const value = await request('/categories/' + encodeURIComponent(category.id) + '/profile');
+      if (selectedCategory('attribute-category') !== category) return;
+      renderProfile(value);
+      feedback(value.draft ? 'Your saved draft is restored. Keep reviewing below.' : 'Catalogue fields loaded. Review every decision below.');
+    });
   }
   function initAttributes() {
-    renderCategorySelect();
-    $('category').addEventListener('change', () => { profile = null; $('approval-form').hidden = true; $('approval-result').hidden = true; });
-    $('load-profile').addEventListener('click', () => {
-      const category = selectedCategory();
-      if (!category) return feedback('Choose a category with a saved catalogue and query batch.', 'error');
-      busy($('load-profile'), 'Profiling catalogue…', async () => { renderProfile(await request('/categories/' + encodeURIComponent(category.id) + '/profile')); feedback('Catalogue fields loaded. Review every decision below.'); });
+    renderCategorySelect('attribute-category');
+    $('attribute-category').addEventListener('change', async () => {
+      await saveDraft();
+      profile = null; $('approval-form').hidden = true; $('approval-result').hidden = true;
+      remember('capstone-attribute-category', $('attribute-category').value);
+      const category = selectedCategory('attribute-category');
+      if (category && category.attribute_draft) loadProfile();
     });
+    $('load-profile').addEventListener('click', async () => { await saveDraft(); loadProfile(); });
+    $('approval-form').addEventListener('input', event => {
+      if (event.target !== $('field-search') && event.target !== $('confirm-reviewed')) scheduleDraft();
+    });
+    $('discard-draft').addEventListener('click', () => {
+      if (!profile || !window.confirm('Discard your saved draft and go back to the suggested fields?')) return;
+      const categoryId = profile.category_id;
+      clearTimeout(draftTimer); draftPending = false;
+      busy($('discard-draft'), 'Discarding…', async () => {
+        await request(draftPath(categoryId), {draft:null});
+        const category = state.categories.find(item => item.id === categoryId);
+        if (category) category.attribute_draft = false;
+        renderProfile(await request('/categories/' + encodeURIComponent(categoryId) + '/profile'));
+        feedback('Draft discarded.');
+      });
+    });
+    const initial = selectedCategory('attribute-category');
+    if (initial && initial.attribute_draft) loadProfile();
     $('field-search').addEventListener('input', event => {
       const term = event.target.value.toLocaleLowerCase().trim();
       fieldEditors.forEach(editor => { editor.panel.hidden = !!term && ![editor.field.source, editor.field.suggested_name, ...(editor.field.sample_values || [])].join(' ').toLocaleLowerCase().includes(term); });
     });
     $('approval-form').addEventListener('submit', event => {
       event.preventDefault();
-      const category = selectedCategory();
+      const category = selectedCategory('attribute-category');
       if (!profile || !category) return feedback('Reload the category profile first.', 'error');
       const missing = fieldEditors.find(editor => !editor.decision.value || (['keep', 'map'].includes(editor.decision.value) && !editor.canonical.value.trim()) || (editor.decision.value === 'split' && !editor.rules.childElementCount));
       if (missing) {
         $('field-search').value = ''; fieldEditors.forEach(editor => { editor.panel.hidden = false; }); missing.decision.focus();
         return feedback('Review every field and provide its required canonical name or split rules.', 'error');
       }
-      const fields = fieldEditors.map(editor => ({source:editor.field.source, decision:editor.decision.value, attribute:editor.decision.value === 'split' ? editor.fallback.value.trim() : editor.canonical.value.trim(), split_rules:Array.from(editor.rules.children).map(row => { const inputs = row.querySelectorAll('input'); return {value:inputs[0].value.trim(), attribute:inputs[1].value.trim()}; })}));
-      const data = {category:profile.category, catalog_sha256:profile.catalog_sha256, fields, reviewed_by:$('reviewed-by').value.trim(), confirm_reviewed:$('confirm-reviewed').checked, generation_id:$('approval-generation').value};
+      const data = {category:profile.category, catalog_sha256:profile.catalog_sha256, fields:currentFields(), reviewed_by:$('map-reviewer').value.trim(), confirm_reviewed:$('confirm-reviewed').checked, generation_id:$('approval-generation').value};
       busy($('approve-button'), 'Approving and rebuilding…', async () => {
+        await saveDraft();
         const result = await request('/categories/' + encodeURIComponent(category.id) + '/approve', data);
         await loadState(true);
-        renderCategorySelect(category.id);
+        renderCategorySelect('attribute-category', category.id);
+        $('discard-draft').hidden = true;
+        $('draft-state').textContent = 'Approved. The draft is cleared.';
         renderGeneration($('approval-result'), result, 'Map approved and workbook rebuilt');
         const approval = result.approval || {};
         downloads($('approval-result'), [[approval.dictionary, 'Download approved dictionary'], [approval.map, 'Download approved map']]);
@@ -348,18 +435,20 @@
     panel.append(details);
   }
   function renderTrainingCategories() {
-    const target = $('training-categories'); target.replaceChildren();
+    const target = $('training-categories');
+    const chosen = new Set(Array.from(target.querySelectorAll('input:checked')).map(input => input.value));
+    target.replaceChildren();
     if (!state.categories.length) { target.append(node('p', 'empty', 'No saved categories. Start with Create workbook, then review its attribute map.')); return; }
     state.categories.forEach(category => {
       const panel = node('section', 'panel'); panel.dataset.trainingCategory = category.id;
-      const check = node('input', 'category-check'); check.type = 'checkbox'; check.setAttribute('aria-label', 'Include category ' + category.name); check.addEventListener('change', invalidateValidation);
+      const check = node('input', 'category-check'); check.type = 'checkbox'; check.setAttribute('aria-label', 'Include category ' + category.name); check.value = category.id; check.checked = chosen.has(category.id); check.addEventListener('change', invalidateValidation);
       const title = node('label', 'check title'); title.append(check, node('span', '', category.name)); panel.append(title);
       dictionaryDetails(category, panel);
       const reviewed = (category.reviewed || []).filter(file => file.review_batch_id);
       if (!reviewed.length) panel.append(node('p', 'hint', 'No reviewed workbooks saved for this category.'));
       reviewed.forEach(file => {
         const wrap = node('div', 'workbook-choice');
-        const choice = node('input', 'workbook-check'); choice.type = 'checkbox'; choice.value = file.id; choice.addEventListener('change', invalidateValidation);
+        const choice = node('input', 'workbook-check'); choice.type = 'checkbox'; choice.value = file.id; choice.checked = chosen.has(file.id) && !file.stale; choice.addEventListener('change', invalidateValidation);
         const label = node('label', 'check'); label.append(choice, node('span', '', file.name));
         const detail = node('small', 'hint', (file.eligible_queries || 0) + ' eligible / ' + file.total_queries + ' total queries · ');
         const link = downloadLink(file, 'Download'); if (link) detail.append(link);
@@ -369,7 +458,8 @@
       const queue = node('a', '', 'Import AI workbook or review suggestions'); queue.href = '/reviews?category=' + encodeURIComponent(category.id);
       panel.append(queue); target.append(panel);
     });
-    updateCoverage();
+    if (validationKey && validationKey !== selectionKey()) invalidateValidation();
+    else updateCoverage();
   }
   function renderValidation(result) {
     const target = $('validation-result'); target.hidden = false; target.replaceChildren();
@@ -481,5 +571,16 @@
       else feedback('Training job started. The current model remains available. Watch the saved job status below.', 'success');
     }));
   }
-  loadState().then(() => { if (page === 'workbooks') initWorkbooks(); else if (page === 'attributes') initAttributes(); else initTraining(); }).catch(error => feedback(error.message, 'error'));
+  document.addEventListener('tabshown', async event => {
+    saveDraft();
+    if (!['workbooks', 'attributes', 'training'].includes(event.detail.tab)) return;
+    try { await loadState(true); }
+    catch (error) { return feedback(error.message, 'error'); }
+    if (event.detail.tab === 'workbooks') syncWorkbooks();
+    else if (event.detail.tab === 'attributes') renderCategorySelect('attribute-category');
+    else { renderActive(); renderTrainingCategories(); renderJobs(); schedulePoll(); }
+  });
+  window.addEventListener('pagehide', () => saveDraft(true));
+  window.addEventListener('beforeunload', event => { if (draftFailed) { event.preventDefault(); event.returnValue = ''; } });
+  loadState().then(() => { initWorkbooks(); initAttributes(); initTraining(); }).catch(error => feedback(error.message, 'error'));
 }());

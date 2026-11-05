@@ -3,31 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ {'workbooks': 'Create workbook', 'attributes': 'Review attributes', 'training': 'Train extractor', 'reviews': 'Review AI annotations'}[page] }} · Query attribute extractor</title>
+<title>{{ {'demo': 'Query testing', 'workbooks': 'Create workbook', 'attributes': 'Review attributes', 'reviews': 'Review AI annotations', 'training': 'Train extractor'}[page] }} · Query attribute extractor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/workflow.css">
+<link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/navigation.css">
-{% if page == 'reviews' %}<script src="/static/annotation_review.js" defer></script>{% else %}<script src="/static/workflow.js" defer></script>{% endif %}
+<link rel="stylesheet" href="/static/workflow.css">
+<link rel="stylesheet" href="/static/demo.css">
+<script src="/static/app.js" defer></script>
+<script src="/static/demo.js" defer></script>
+<script src="/static/workflow.js" defer></script>
+<script src="/static/annotation_review.js" defer></script>
 </head>
 <body data-page="{{ page }}">
 <main>
 <nav class="workflow-nav" aria-label="Application">
-  <a href="/demo">Query testing</a>
+  <a href="/demo"{% if page == 'demo' %} aria-current="page"{% endif %}>Query testing</a>
   <a href="/workbooks"{% if page == 'workbooks' %} aria-current="page"{% endif %}>Create workbook</a>
   <a href="/attributes"{% if page == 'attributes' %} aria-current="page"{% endif %}>Review attributes</a>
   <a href="/reviews"{% if page == 'reviews' %} aria-current="page"{% endif %}>Review AI annotations</a>
   <a href="/training"{% if page == 'training' %} aria-current="page"{% endif %}>Train extractor</a>
 </nav>
-<header><h1>{{ {'workbooks': 'Create workbook', 'attributes': 'Review attributes', 'training': 'Train extractor', 'reviews': 'Review AI annotations'}[page] }}</h1><span class="engine">Query attribute extractor</span></header>
-<p class="intro">{% if page == 'workbooks' %}Prepare a blank workbook from a category’s catalogue and search queries. Download it, complete it with your chosen AI, then review its suggestions in the app.{% elif page == 'attributes' %}Decide how catalogue fields map to query attributes. Suggestions are evidence to review; your explicit approval creates the dictionary.{% elif page == 'reviews' %}Check one query at a time. AI labels remain provisional until you save a human decision. Only approved queries and explicit empty reviews can train the extractor.{% else %}Validate human-reviewed workbooks, train a candidate, then choose when to use it. The current extractor stays available during training.{% endif %}</p>
-<div id="feedback" class="feedback" role="status" aria-live="polite">Loading saved workflow…</div>
-{% if page == 'workbooks' %}
+<div id="feedback-area" class="management"{% if page == 'demo' %} hidden{% endif %}><div id="feedback" class="feedback" role="status" aria-live="polite">Loading saved workflow…</div></div>
+<section class="tab-page query-testing" data-tab="demo" data-title="Query testing"{% if page != 'demo' %} hidden{% endif %}>
+  <header>
+    <h1>Query attribute extractor</h1>
+    <div class="engine" id="engine">Checking extractor…</div>
+  </header>
+  <p class="intro">Type a product search the way a customer would. The extractor reads the query and returns each attribute it finds, the normalized value, and which findings need review. Evidence scores are not probabilities.</p>
+
+  <form id="search" autocomplete="off">
+    <input type="search" id="q" name="q" data-remember placeholder="e.g. large nitrile glove 15 gauge" aria-label="Search query" maxlength="512" autofocus>
+    <button class="go" type="submit" id="go">Extract</button>
+  </form>
+  <div class="examples" id="examples">Try:</div>
+
+  <div class="message" id="message" role="status" aria-live="polite"></div>
+
+  <section id="results" hidden>
+    <div class="parsed" id="parsed" aria-label="Query with extracted attributes marked"></div>
+    <p class="engine family-line" id="family"></p>
+
+    <h2>Attributes found</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Query text</th><th>Product</th><th>Attribute</th><th>Value</th><th>Evidence score</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="unmatched" id="unmatched" hidden></p>
+
+    <div class="json">
+      <div class="json-head">
+        <h2>JSON output</h2>
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" aria-selected="true" data-view="summary">Attributes</button>
+          <button type="button" role="tab" aria-selected="false" data-view="full">Full response</button>
+        </div>
+        <button type="button" class="copy" id="copy">Copy JSON</button>
+      </div>
+      <pre id="json"></pre>
+    </div>
+  </section>
+</section>
+<div class="tab-page management" data-tab="workbooks" data-title="Create workbook"{% if page != 'workbooks' %} hidden{% endif %}>
+<header><h1>Create workbook</h1><span class="engine">Query attribute extractor</span></header>
+<p class="intro">Prepare a blank workbook from a category’s catalogue and search queries. Download it, complete it with your chosen AI, then review its suggestions in the app.</p>
 <section class="panel" aria-labelledby="category-heading">
   <h2 id="category-heading">Product category</h2>
   <div class="two-column">
-    <label>Choose a saved category<select id="category"><option value="">Choose a category</option></select></label>
+    <label>Choose a saved category<select id="workbook-category"><option value="">Choose a category</option></select></label>
     <form id="category-form"><label for="category-name">Or create a category</label><div class="inline"><input id="category-name" name="name" maxlength="80" required placeholder="e.g. Industrial Hoses"><button type="submit">Create category</button></div></form>
   </div>
   <p id="category-info" class="hint">Select a category to see its saved inputs.</p>
@@ -40,7 +86,7 @@
   </div>
   <details class="optional"><summary>Optional add-to-cart pairs and input settings</summary><div class="two-column details-body">
     <div><label for="atc-file">Add-to-cart query/SKU pairs · CSV</label><input id="atc-file" type="file" name="atc" accept=".csv"><label for="atc-reuse">Or reuse saved pairs</label><select id="atc-reuse" name="atc_id"><option value="">No add-to-cart pairs</option></select></div>
-    <div><label for="query-field">Query column name, if not detected</label><input id="query-field" name="query_field" placeholder="Automatic"><label for="sku-field">SKU column name, if not detected</label><input id="sku-field" name="sku_field" placeholder="Automatic"><div class="two-column"><label>SKU width<input name="sku_width" type="number" min="1" max="32" value="8"></label><label>Maximum queries<input name="limit" type="number" min="1" placeholder="All queries"></label></div></div>
+    <div><label for="query-field">Query column name, if not detected</label><input id="query-field" name="query_field" data-remember placeholder="Automatic"><label for="sku-field">SKU column name, if not detected</label><input id="sku-field" name="sku_field" data-remember placeholder="Automatic"><div class="two-column"><label>SKU width<input name="sku_width" type="number" min="1" max="32" value="8"></label><label>Maximum queries<input name="limit" type="number" min="1" placeholder="All queries"></label></div></div>
   </div></details>
   <label for="generation-kind">Workbook version</label><select id="generation-kind" name="use_approved"><option value="false">Draft · suggested attribute names, pending map review</option><option value="true" id="approved-option">Use the current approved attribute map</option></select>
   <p class="hint">Both versions have blank human-review fields. Catalogue facts and add-to-cart matches never become approved query annotations.</p>
@@ -49,19 +95,25 @@
 </form>
 <section id="generation-result" class="panel result" aria-live="polite" hidden></section>
 <section aria-labelledby="history-heading"><h2 id="history-heading">Saved workbooks</h2><div id="generation-history" class="stack"><p class="hint">Choose a category to see its workbooks.</p></div></section>
-{% elif page == 'attributes' %}
-<section class="panel"><h2>Load catalogue fields</h2><div class="two-column"><label>Saved category<select id="category"><option value="">Choose a category</option></select></label><div class="align-end"><button id="load-profile" type="button">Load fields</button></div></div><p class="hint">Create a workbook first to save a catalogue and query input. A changed catalogue requires fresh approval.</p></section>
+</div>
+<div class="tab-page management" data-tab="attributes" data-title="Review attributes"{% if page != 'attributes' %} hidden{% endif %}>
+<header><h1>Review attributes</h1><span class="engine">Query attribute extractor</span></header>
+<p class="intro">Decide how catalogue fields map to query attributes. Suggestions are evidence to review; your explicit approval creates the dictionary. Your decisions save as a draft while you work.</p>
+<section class="panel"><h2>Load catalogue fields</h2><div class="two-column"><label>Saved category<select id="attribute-category"><option value="">Choose a category</option></select></label><div class="align-end"><button id="load-profile" type="button">Load fields</button></div></div><p class="hint">Create a workbook first to save a catalogue and query input. A changed catalogue requires fresh approval.</p></section>
 <form id="approval-form" hidden>
-  <section class="panel"><h2 id="profile-heading">Catalogue profile</h2><p id="profile-meta" class="hint"></p><p id="profile-approval" class="notice"></p><label for="approval-generation">Query batch to rebuild</label><select id="approval-generation" required></select><p class="hint">Approval rebuilds this batch using approved attribute names. Query review fields remain blank.</p></section>
+  <section class="panel"><h2 id="profile-heading">Catalogue profile</h2><p id="profile-meta" class="hint"></p><p id="profile-approval" class="notice"></p><div class="review-actions"><p id="draft-state" class="hint" role="status" aria-live="polite"></p><button type="button" id="discard-draft" hidden>Discard saved draft</button></div><label for="approval-generation">Query batch to rebuild</label><select id="approval-generation" required></select><p class="hint">Approval rebuilds this batch using approved attribute names. Query review fields remain blank.</p></section>
   <div class="section-heading"><h2>Review every field</h2><span id="field-count" class="hint"></span></div>
   <p class="hint">Keep distinct gives a field its own canonical name. Map to attribute combines fields. Split by value uses exact values (ignoring case), with an optional fallback for other values. Ignore omits the field from the dictionary.</p>
   <label for="field-search">Find a field or sample value</label><input type="search" id="field-search" placeholder="Filter catalogue fields">
   <datalist id="attribute-names"></datalist>
   <div id="field-list" class="stack"></div>
-  <section class="panel approval-panel"><h2>Approve the reviewed map</h2><label for="reviewed-by">Human reviewer’s name</label><input id="reviewed-by" required minlength="2" maxlength="100" autocomplete="name"><label class="check"><input id="confirm-reviewed" type="checkbox" required><span>I reviewed every field decision, canonical name, split rule, and fallback for this catalogue.</span></label><button class="primary" id="approve-button" type="submit">Approve map and rebuild workbook</button></section>
+  <section class="panel approval-panel"><h2>Approve the reviewed map</h2><label for="map-reviewer">Human reviewer’s name</label><input id="map-reviewer" data-remember required minlength="2" maxlength="100" autocomplete="name"><label class="check"><input id="confirm-reviewed" type="checkbox" required><span>I reviewed every field decision, canonical name, split rule, and fallback for this catalogue.</span></label><button class="primary" id="approve-button" type="submit">Approve map and rebuild workbook</button></section>
 </form>
 <section id="approval-result" class="panel result" aria-live="polite" hidden></section>
-{% elif page == 'reviews' %}
+</div>
+<div class="tab-page management" data-tab="reviews" data-title="Review AI annotations"{% if page != 'reviews' %} hidden{% endif %}>
+<header><h1>Review AI annotations</h1><span class="engine">Query attribute extractor</span></header>
+<p class="intro">Check one query at a time. AI labels remain provisional until you save a human decision. Only approved queries and explicit empty reviews can train the extractor. Unsaved edits are kept as a draft.</p>
 <details class="panel"><summary>Import an AI-filled workbook</summary>
 <form id="review-import" class="details-body">
   <div class="two-column">
@@ -74,7 +126,7 @@
 </form></details>
 <section class="panel">
   <label>Saved review queue<select id="review-batch"><option value="">Choose a saved review batch</option></select></label>
-  <label>Human reviewer’s name<input id="reviewed-by" maxlength="100" autocomplete="name" placeholder="Your name"></label>
+  <label>Human reviewer’s name<input id="review-reviewer" data-remember maxlength="100" autocomplete="name" placeholder="Your name"></label>
   <p class="hint">Your saved decisions attest that you checked the query, category, spans and values. No account is required.</p>
 </section>
 <section id="review-card" class="panel" hidden aria-label="Query review card">
@@ -105,15 +157,18 @@
   <p class="hint">Saves approved queries to a folder you can push, plus a zip you can send. Pending, unsure and skipped queries stay out. If you revise a decision afterward, export again to replace it.</p>
 </section>
 <section id="review-export-result" class="panel" hidden aria-live="polite"></section>
-{% else %}
+</div>
+<div class="tab-page management" data-tab="training" data-title="Train extractor"{% if page != 'training' %} hidden{% endif %}>
+<header><h1>Train extractor</h1><span class="engine">Query attribute extractor</span></header>
+<p class="intro">Validate human-reviewed workbooks, train a candidate, then choose when to use it. The current extractor stays available during training.</p>
 <section class="panel"><h2>Current serving model</h2><p id="active-coverage" class="hint">Loading model coverage…</p><p class="hint">Model scores are uncalibrated classifier scores. Training results do not guarantee accuracy on future queries.</p></section>
 <div class="section-heading"><h2>Categories and reviewed workbooks</h2><button id="refresh-training" type="button">Refresh saved data</button></div>
 <p class="hint">Review AI-filled workbooks on <a href="/reviews">Review AI annotations</a> and prepare an approved snapshot. Then select categories and snapshots to train. Existing categories are carried forward unchanged. Each selected category needs reviewed data and a matching dictionary; new catalogs need an explicitly approved field map. Only snapshots from human review are eligible. Older uploads must be imported and reviewed in the queue.</p>
 <div id="training-categories" class="stack"></div>
 <section class="panel"><h2>Validate before training</h2><p id="selected-coverage" class="hint">No categories selected.</p><p id="omitted-coverage" class="notice" hidden></p><button type="button" id="validate-button">Validate selected data</button><div id="validation-result" aria-live="polite" hidden></div><label class="check"><input id="confirm-coverage" type="checkbox"><span>I checked the complete candidate coverage shown above, including carried-forward categories.</span></label><button type="button" class="primary" id="train-button" disabled>Train candidate model</button></section>
 <section aria-labelledby="jobs-heading"><div class="section-heading"><h2 id="jobs-heading">Training jobs</h2><span id="job-poll-state" class="hint"></span></div><div id="jobs" class="stack"></div></section>
-{% endif %}
-<noscript><p class="feedback error">Enable JavaScript to use the management workflow.</p></noscript>
+</div>
+<noscript><p>Enable JavaScript to use this application.</p></noscript>
 </main>
 </body>
 </html>

@@ -2,10 +2,12 @@
   'use strict';
   const $ = id => document.getElementById(id);
   let state, batch = null, index = 0, labels = [], dirty = false, saving = false, selection = null;
+  let draftTimer = null, draftPending = false, draftFailed = false;
+  const onThisTab = () => document.body.dataset.page === 'reviews';
   const node = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   function message(text, error = false) { $('feedback').textContent = text; $('feedback').className = 'feedback' + (error ? ' error' : ''); $('feedback').hidden = !text; }
-  async function api(path, data) {
-    const options = data === undefined ? {} : {method:'POST', headers:{'X-Workflow-Request':'1'}};
+  async function api(path, data, keepalive) {
+    const options = data === undefined ? {} : {method:'POST', headers:{'X-Workflow-Request':'1'}, keepalive:!!keepalive};
     if (data instanceof FormData) options.body = data;
     else if (data !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(data); }
     const response = await fetch('/api/workflow' + path, options);
@@ -23,7 +25,21 @@
   }
   function field(parent, title, input) { const label = node('label'); input.setAttribute('aria-label',title); label.append(node('span', title), input); parent.append(label); }
   function select(values, value, change) { const e = node('select'); values.forEach(v => option(e,v)); e.value = value || values[0] || ''; e.addEventListener('change', () => change(e.value)); return e; }
-  function changed() { dirty = true; saveState('Unsaved changes · save a decision or discard before navigating.'); controls(); }
+  function changed() { dirty = true; saveState('Unsaved changes · kept as a draft until you save a decision or discard them.'); controls(); scheduleDraft(); }
+  const draftPath = () => '/review-batches/' + encodeURIComponent(batch.id) + '/draft';
+  function scheduleDraft() { clearTimeout(draftTimer); draftPending = true; draftTimer = setTimeout(saveDraft,400); }
+  async function saveDraft(leaving) {
+    clearTimeout(draftTimer);
+    if (!batch || !dirty || !draftPending) return;
+    draftPending = false;
+    const data = {query_id:card().query_id, revision:batch.revision, labels};
+    try { await api(draftPath(),{draft:data},leaving === true && JSON.stringify(data).length < 60000); draftFailed = false; }
+    catch(error) { draftFailed = true; saveState('Draft not saved: ' + error.message); }
+  }
+  function clearDraft() {
+    clearTimeout(draftTimer); draftPending = false; draftFailed = false;
+    return api(draftPath(),{draft:null}).catch(() => {});
+  }
   function saveState(text) { $('review-save-state').textContent = text; }
   function controls() {
     const blocked = dirty || saving;
@@ -38,7 +54,7 @@
     document.querySelectorAll('[data-review-status]').forEach(b => { b.disabled = saving; });
     $('import-review').disabled = blocked;
     $('review-editing').disabled = saving;
-    $('reviewed-by').disabled = saving;
+    $('review-reviewer').disabled = saving;
   }
   function renderHighlights() {
     const query = card().query, chars = Array.from(query), target = $('raw-review-query');
@@ -118,8 +134,11 @@
     saving = true; controls(); $('review-export-result').hidden = true; saveState('Loading review queue…');
     try {
       batch = await api('/review-batches/' + encodeURIComponent(id));
-      index = Math.max(0,batch.cards.findIndex(c => !c.decision)); renderCard();
-      message(batch.stale ? 'This batch uses an older dictionary approval. Import a workbook generated with the current approved dictionary before saving decisions.' : '');
+      const draft = batch.draft;
+      const drafted = draft && draft.revision === batch.revision ? batch.cards.findIndex(c => c.query_id === draft.query_id) : -1;
+      index = drafted >= 0 ? drafted : Math.max(0,batch.cards.findIndex(c => !c.decision)); renderCard();
+      if (drafted >= 0) { labels = copy(draft.labels); dirty = true; renderLabels(); renderHighlights(); saveState('Restored your unsaved edits on this query.'); }
+      if (onThisTab()) message(batch.stale ? 'This batch uses an older dictionary approval. Import a workbook generated with the current approved dictionary before saving decisions.' : '');
     } finally { saving = false; controls(); }
   }
   async function refreshBatches(preferred) {
@@ -128,19 +147,40 @@
     result.batches.forEach(b => option(target,b.id,b.category_name + ' · ' + (b.name || b.id.slice(0,8)) + ' · ' + b.counts.eligible + '/' + b.counts.total + ' eligible'));
     if (preferred) { target.value = preferred; await loadBatch(preferred); }
     else if (result.batches.length) { target.value = result.batches[result.batches.length-1].id; await loadBatch(target.value); }
-    else message('Upload an AI-filled workbook to start a review queue.');
+    else if (onThisTab()) message('Upload an AI-filled workbook to start a review queue.');
+  }
+  function fillBatches(batches) {
+    const target = $('review-batch'), current = target.value; target.replaceChildren(); option(target,'','Choose a saved review batch');
+    batches.forEach(b => option(target,b.id,b.category_name + ' · ' + (b.name || b.id.slice(0,8)) + ' · ' + b.counts.eligible + '/' + b.counts.total + ' eligible'));
+    target.value = current;
+  }
+  async function sync() {
+    state = await api('/state');
+    const category = $('review-category').value, generation = $('review-generation').value;
+    fillCategories(); generationOptions();
+    if (Array.from($('review-generation').options).some(o => o.value === generation) && $('review-category').value === category) $('review-generation').value = generation;
+    const result = await api('/review-batches');
+    fillBatches(result.batches);
+    if (!batch && result.batches.length) { $('review-batch').value = result.batches[result.batches.length-1].id; await loadBatch($('review-batch').value); }
+    else if (!batch) message('Upload an AI-filled workbook to start a review queue.');
+    else if (!dirty && !saving) {
+      const fresh = await api('/review-batches/' + encodeURIComponent(batch.id));
+      if (!dirty && !saving && (fresh.revision !== batch.revision || fresh.stale !== batch.stale)) { batch = fresh; renderCard(); }
+      if (batch.stale) message('This batch uses an older dictionary approval. Import a workbook generated with the current approved dictionary before saving decisions.');
+    }
   }
   async function save(status) {
     if (saving) return;
-    const reviewer = $('reviewed-by').value.trim();
+    const reviewer = $('review-reviewer').value.trim();
     if (!reviewer) return message('Enter the name of the human reviewer before saving.',true);
+    clearTimeout(draftTimer); draftPending = false;
     saving = true; controls(); saveState('Saving…'); message('');
     const submittedIndex = index;
     try {
       const result = await api('/review-batches/' + encodeURIComponent(batch.id) + '/queries/' + encodeURIComponent(card().query_id),{
         revision:batch.revision, status, labels:status === 'approved' ? labels : [], reviewed_by:reviewer
       });
-      batch = result; dirty = false; $('review-export-result').hidden = true;
+      batch = result; dirty = false; draftFailed = false; $('review-export-result').hidden = true;
       try { localStorage.setItem('capstone-reviewer',reviewer); } catch (_) { /* Saving works without browser storage. */ }
       index = Math.min(submittedIndex + 1,batch.cards.length-1); renderCard(); $('review-card').scrollIntoView({block:'start'});
       message('Saved ' + status + ' decision for query ' + (submittedIndex+1) + '.',false);
@@ -153,15 +193,18 @@
     if (category) category.generated.forEach(g => option(target,g.id,g.workbook.name + ' · ' + new Date(g.created_at * 1000).toLocaleString()));
     if (target.options.length > 1) target.selectedIndex = target.options.length-1;
   }
+  function fillCategories() {
+    const target = $('review-category'), current = target.value; target.replaceChildren();
+    option(target,'','Choose a category');
+    state.categories.forEach(c => option(target,c.id,c.name));
+    target.value = new URLSearchParams(location.search).get('category') || current;
+  }
   async function init() {
     try {
       state = await api('/state');
-      option($('review-category'),'','Choose a category');
-      state.categories.forEach(c => option($('review-category'),c.id,c.name));
+      fillCategories(); generationOptions();
       $('review-category').addEventListener('change',generationOptions);
-      const categoryId = new URLSearchParams(location.search).get('category');
-      if (categoryId) { $('review-category').value = categoryId; generationOptions(); }
-      try { $('reviewed-by').value = localStorage.getItem('capstone-reviewer') || ''; } catch (_) { /* Optional convenience only. */ }
+      try { $('review-reviewer').value = localStorage.getItem('capstone-reviewer') || $('review-reviewer').value; } catch (_) { /* Optional convenience only. */ }
       await refreshBatches();
     } catch(error) { message(error.message,true); }
   }
@@ -182,7 +225,7 @@
   $('previous-query').addEventListener('click',() => { if (!dirty && !saving && index > 0) { index--; renderCard(); $('review-card').scrollIntoView({block:'start'}); } });
   $('next-query').addEventListener('click',() => { if (!dirty && !saving && index < batch.cards.length-1) { index++; renderCard(); $('review-card').scrollIntoView({block:'start'}); } });
   $('pending-query').addEventListener('click',() => { if (!dirty && !saving) { const found = batch.cards.findIndex(c => !c.decision); if (found >= 0) { index = found; renderCard(); $('review-card').scrollIntoView({block:'start'}); } } });
-  $('discard-review').addEventListener('click',renderCard);
+  $('discard-review').addEventListener('click',() => { clearDraft(); renderCard(); });
   document.querySelectorAll('[data-review-status]').forEach(b => b.addEventListener('click',() => save(b.dataset.reviewStatus)));
   function captureSelection() {
     const selected = window.getSelection(), raw = $('raw-review-query');
@@ -220,6 +263,11 @@
     } catch(error) { saveState('Export failed'); message(error.message,true); }
     finally { saving = false; controls(); }
   });
-  window.addEventListener('beforeunload',event => { if (dirty || saving) { event.preventDefault(); event.returnValue = ''; } });
+  document.addEventListener('tabshown',event => {
+    saveDraft();
+    if (event.detail.tab === 'reviews') sync().catch(error => message(error.message,true));
+  });
+  window.addEventListener('pagehide',() => saveDraft(true));
+  window.addEventListener('beforeunload',event => { if (saving || draftFailed) { event.preventDefault(); event.returnValue = ''; } });
   init();
 }());

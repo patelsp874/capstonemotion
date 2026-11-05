@@ -24,12 +24,13 @@ bp = Blueprint("workflow", __name__)
 PREFIX = "/api/workflow"
 
 
+@bp.get("/demo")
 @bp.get("/workbooks")
 @bp.get("/attributes")
 @bp.get("/training")
 @bp.get("/reviews")
 def page():
-    return render_template("workflow.html", page=request.path.strip("/"))
+    return render_template("app.html", page=request.path.strip("/"))
 
 
 @bp.before_request
@@ -136,7 +137,8 @@ def category_public(storage, connection, category):
         approval = {**approval, "fresh": fresh,
                     "dictionary": public_file(files[approval["dictionary_id"]]),
                     "map": public_file(files[approval["map_id"]]) if approval.get("map_id") else None}
-    return {**category, "catalog": public_file(files[category["catalog_id"]]) if category.get("catalog_id") else None,
+    return {**category, "attribute_draft": storage.find(connection, "attribute_draft", category["id"]) is not None,
+            "catalog": public_file(files[category["catalog_id"]]) if category.get("catalog_id") else None,
             "approval": approval, "inputs": [public_file(file) for file in files.values()
                 if file["kind"] in {"catalog", "queries", "atc"}],
             "generated": [{**item, "workbook": public_file(files[item["file_id"]])} for item in category["generated"]],
@@ -299,7 +301,34 @@ def profile(category_id):
         if approval and approval.get("map_id"):
             mapping = json.loads(storage.path(storage.get(connection, "file", approval["map_id"])).read_text())
             result["approved_fields"] = mapping["fields"]
+        draft = storage.find(connection, "attribute_draft", category_id)
+        if draft and draft["draft"].get("catalog_sha256") == result["catalog_sha256"]:
+            result["draft"] = draft["draft"]
         return jsonify(**result, category_id=category_id, approved=bool(approval), approval=approval)
+
+
+def save_draft(kind, owner_kind, owner_id):
+    draft = body().get("draft")
+    if draft is not None and not isinstance(draft, dict):
+        raise ValueError("A draft must be an object or null")
+    storage = store()
+    with storage.transaction() as connection:
+        storage.get(connection, owner_kind, owner_id)
+        if draft is None:
+            storage.delete(connection, kind, owner_id)
+        else:
+            storage.put(connection, kind, {"id": owner_id, "draft": draft})
+    return jsonify(status="saved")
+
+
+@bp.post(PREFIX + "/categories/<category_id>/attribute-draft")
+def save_attribute_draft(category_id):
+    return save_draft("attribute_draft", "category", category_id)
+
+
+@bp.post(PREFIX + "/review-batches/<batch_id>/draft")
+def save_review_draft(batch_id):
+    return save_draft("review_draft", "review_batch", batch_id)
 
 
 @bp.post(PREFIX + "/categories/<category_id>/approve")
@@ -336,6 +365,7 @@ def approve(category_id):
                              batch["options"], approval)
         category["approval"] = approval
         storage.put(connection, "category", category)
+        storage.delete(connection, "attribute_draft", category_id)
     return jsonify(approval={**approval, "fresh": True, "map": public_file(map_file), "dictionary": public_file(dictionary)},
                    generation=generated)
 
@@ -377,7 +407,9 @@ def review_batch(batch_id):
     from .annotation_review import batch_public
     storage = store()
     with storage.transaction(write=False) as connection:
-        return jsonify(batch_public(storage, connection, storage.get(connection, "review_batch", batch_id)))
+        batch = batch_public(storage, connection, storage.get(connection, "review_batch", batch_id))
+        draft = storage.find(connection, "review_draft", batch_id)
+        return jsonify({**batch, "draft": draft["draft"] if draft else None})
 
 
 @bp.post(PREFIX + "/review-batches/<batch_id>/queries/<query_id>")
@@ -390,6 +422,7 @@ def review_query(batch_id, query_id):
         category = storage.get(connection, "category", batch["category_id"])
         approval = fresh_approval(storage, connection, category)
         save_decision(storage, connection, batch, approval, query_id, payload)
+        storage.delete(connection, "review_draft", batch_id)
         return jsonify(batch_public(storage, connection, batch, approval))
 
 

@@ -1,7 +1,4 @@
-:root { --paper:#F6F7F5; --panel:#FFF; --ink:#1B2430; --steel:#5B6B7B; --line:#D5DBE0; --hivis:#F2C230; --ok:#2F7D4F; --review:#A86A12; --not:#B23B3B; --body:"Barlow","Helvetica Neue",Arial,sans-serif; --display:"Barlow Semi Condensed","Barlow","Arial Narrow",sans-serif; --mono:"IBM Plex Mono",Menlo,Consolas,monospace; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--paper); color:var(--ink); font:400 17px/1.5 var(--body); }
-main { max-width:980px; margin:0 auto; padding:40px 24px 80px; }
+.management {
 header,.section-heading { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; }
 h1 { font:600 28px/1.2 var(--display); margin:0; }
 h2 { font:600 21px/1.3 var(--display); margin:0 0 12px; }
@@ -75,8 +72,7 @@ code,.checksum { font:400 12px/1.5 var(--mono); overflow-wrap:anywhere; }
 .workbook-choice .check { margin:0; }
 .workbook-choice small { display:block; margin-left:28px; }
 .empty { padding:20px; color:var(--steel); border:1px dashed var(--line); font-size:15px; }
-[hidden] { display:none !important; }
-@media (max-width:600px) { main { padding:24px 18px 60px; } .two-column,.evidence { grid-template-columns:1fr; gap:8px; } .panel,.field-card { padding:18px; } .inline { flex-wrap:wrap; } .inline input { width:100%; } .split-rule { grid-template-columns:1fr; } .split-rule button { justify-self:start; } }
+@media (max-width:600px) { .two-column,.evidence { grid-template-columns:1fr; gap:8px; } .panel,.field-card { padding:18px; } .inline { flex-wrap:wrap; } .inline input { width:100%; } .split-rule { grid-template-columns:1fr; } .split-rule button { justify-self:start; } }
 
 /* Focused human annotation review. */
 .raw-review-query { white-space:pre-wrap; overflow-wrap:anywhere; font:600 30px/1.5 var(--display); padding:20px; background:var(--paper); border:1px solid var(--line); user-select:text; }
@@ -91,3 +87,4 @@ progress { width:100%; height:10px; margin-bottom:20px; accent-color:var(--ok); 
 @media (min-width:850px) { .review-label .two-column { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 
 .review-decisions #review-save-state { margin:0; flex:1 1 180px; font-size:14px; }
+}
