@@ -67,7 +67,7 @@ class Engine:
         if self.reviewed.get("format_version", 1) != 1:
             raise ValueError("unsupported reviewed normalization format")
         booleans = derived_path(self.cfg, self.cfg["dictionary"]["boolean_path"])
-        self.booleans = set(json.loads(booleans.read_text())) if booleans.exists() else set()
+        self.booleans = set(json.loads(booleans.read_text(encoding="utf-8"))) if booleans.exists() else set()
         self.designations = self._usable_designations()
         self.brand_width = max((len(s.split()) for s in self.brand_vocabulary), default=0)
 

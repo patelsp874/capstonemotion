@@ -93,7 +93,7 @@ class WorkbookValidationTests(unittest.TestCase):
             path = Path(directory) / "attributes.json"
             path.write_text(json.dumps({"attributes": [{"name": "Color", "aliases": ["Glove Color"]},
                                                         {"name": "Glove Size", "values": [
-                                                            {"canonical": "2XL", "aliases": ["XXL", "2 XL"]}]}]}))
+                                                            {"canonical": "2XL", "aliases": ["XXL", "2 XL"]}]}]}), encoding="utf-8")
             self.assertEqual(parse_dictionary(path)["glove color"], "Color")
             self.assertNotIn("Liner Color", parse_dictionary(path))
             self.assertEqual(load_dictionary(path)[1]["Glove Size"]["xxl"], "2XL")
@@ -104,7 +104,7 @@ class WorkbookValidationTests(unittest.TestCase):
             self.skipTest("local demonstration workbook is not present")
         with tempfile.TemporaryDirectory() as directory:
             dictionary = Path(directory) / "dictionary.json"
-            dictionary.write_text(json.dumps(["Material", "Color", "Glove Size"]))
+            dictionary.write_text(json.dumps(["Material", "Color", "Glove Size"]), encoding="utf-8")
             dataset = load_reviewed_workbook(path, dictionary, "Gloves")
             self.assertEqual(dataset.examples, [])
 
@@ -236,7 +236,7 @@ class ModelTests(unittest.TestCase):
                                    {"workbook": str(path), "sha256": "test", "dictionary": str(dictionary)})
             with patch("query_pipeline.__main__.load_reviewed_workbook", side_effect=load_eval):
                 evaluate_external(eval_args)
-            report = json.loads(report_path.read_text())
+            report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["status"], "external_held_out")
             self.assertIn("span_detection_exact", report)
             self.assertIn("normalized_value_exact", report)

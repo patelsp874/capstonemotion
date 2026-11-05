@@ -1,0 +1,175 @@
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import venv
+import webbrowser
+
+APP = Path(__file__).resolve().parent
+ROOT = APP.parent
+REQUIREMENTS = (APP / "requirements.txt", APP / "requirements-hybrid.txt")
+EXTRACTOR = APP / "app" / "extractor" / "derived"
+RUNTIME = "instance/hybrid-demo"
+STORAGE = "instance/hybrid-workflow"
+MINIMUM_PYTHON = (3, 12)
+FIRST_PORT = 8082
+PORTS_TO_TRY = 20
+STARTUP_SECONDS = 600
+
+
+class CannotStart(Exception):
+    pass
+
+
+def environment_python(environment, windows=os.name == "nt"):
+    return environment / ("Scripts/python.exe" if windows else "bin/python")
+
+
+def runs(python):
+    try:
+        return subprocess.run([str(python), "-c", ""], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def existing_python():
+    for environment in (ROOT / ".venv", APP / ".venv"):
+        if not environment.exists():
+            continue
+        python = environment_python(environment)
+        if runs(python):
+            return python
+        raise CannotStart("%s was made on another computer or is broken. Delete that folder and start again." % environment)
+    return None
+
+
+def create_environment(version=None):
+    version = version or sys.version_info
+    if tuple(version[:2]) < MINIMUM_PYTHON:
+        raise CannotStart("Python %d.%d or newer is needed, and this is %d.%d. Install it from https://www.python.org/downloads/"
+                          % (*MINIMUM_PYTHON, version[0], version[1]))
+    environment = ROOT / ".venv"
+    print("Creating a Python environment in %s..." % environment, flush=True)
+    venv.create(environment, with_pip=True)
+    return environment_python(environment)
+
+
+def requirements_digest():
+    digest = hashlib.sha256()
+    for path in REQUIREMENTS:
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()
+
+
+def install_requirements(python):
+    stamp = python.parent.parent / ".requirements-sha256"
+    wanted = requirements_digest()
+    if stamp.exists() and stamp.read_text(encoding="utf-8").strip() == wanted:
+        return
+    print("Installing dependencies. The first time takes several minutes and needs internet...", flush=True)
+    if subprocess.run([str(python), "-m", "pip", "install", "-r", str(REQUIREMENTS[-1])]).returncode:
+        raise CannotStart("Installing dependencies failed. Read the pip message above, fix it, and start again.")
+    stamp.write_text(wanted + "\n", encoding="utf-8")
+
+
+def has_weights(*folders):
+    return any((EXTRACTOR / folder / "model.safetensors").is_file() for folder in folders)
+
+
+def prepare_runtime(python):
+    if (APP / RUNTIME / "runtime.json").is_file():
+        return
+    if not has_weights("gloves/ner", "ner"):
+        raise CannotStart(
+            "The glove model weights are missing. They are too large for git, so get the weights archive from a teammate, then run:\n\n"
+            "    cd \"%s\"\n    \"%s\" -m app.extractor.install_weights ARCHIVE --family gloves\n\n"
+            "Do the same with --family bearings for the bearing weights, then start again." % (APP, python))
+    if not has_weights("bearings/ner"):
+        print("Warning: no bearing model weights, so ball bearings use the catalog only.", flush=True)
+    print("Preparing the model runtime. This takes about a minute...", flush=True)
+    if subprocess.run([str(python), "-B", "scripts/prepare_hybrid.py", "--output", RUNTIME], cwd=APP, env=child_environment()).returncode:
+        raise CannotStart("Preparing the model runtime failed. Read the message above, fix it, and start again.")
+
+
+def child_environment():
+    return {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", "TOKENIZERS_PARALLELISM": "false",
+            "OMP_NUM_THREADS": "4", "MKL_NUM_THREADS": "4"}
+
+
+def is_this_app(port, timeout=2):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/healthz" % port, timeout=timeout) as response:
+            return response.read().strip() == b"ok"
+    except (OSError, urllib.error.URLError):
+        return False
+
+
+def is_free(port):
+    with socket.socket() as probe:
+        return probe.connect_ex(("127.0.0.1", port)) != 0
+
+
+def choose_port(first):
+    for port in range(first, first + PORTS_TO_TRY):
+        if is_free(port):
+            return port
+    raise CannotStart("Ports %d to %d are all in use." % (first, first + PORTS_TO_TRY - 1))
+
+
+def page(port):
+    return "http://127.0.0.1:%d/demo" % port
+
+
+def open_when_ready(port, process):
+    deadline = time.monotonic() + STARTUP_SECONDS
+    while time.monotonic() < deadline and process.poll() is None:
+        if is_this_app(port):
+            print("Open %s in your browser. Press Control-C here to stop." % page(port), flush=True)
+            webbrowser.open(page(port))
+            return
+        time.sleep(1)
+
+
+def start(first_port, open_browser):
+    if is_this_app(first_port):
+        print("Already running at %s" % page(first_port), flush=True)
+        if open_browser:
+            webbrowser.open(page(first_port))
+        return 0
+    python = existing_python() or create_environment()
+    install_requirements(python)
+    prepare_runtime(python)
+    port = choose_port(first_port)
+    print("Loading the models...", flush=True)
+    process = subprocess.Popen([str(python), "-B", "start_demo.py", "--runtime-dir", RUNTIME, "--storage-dir", STORAGE, "--port", str(port)],
+                               cwd=APP, env=child_environment())
+    if open_browser:
+        threading.Thread(target=open_when_ready, args=(port, process), daemon=True).start()
+    try:
+        return process.wait()
+    except KeyboardInterrupt:
+        process.terminate()
+        return process.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Set up and start the attribute extractor on this computer.")
+    parser.add_argument("--port", type=int, default=FIRST_PORT)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    try:
+        return start(args.port, not args.no_browser)
+    except CannotStart as problem:
+        print("\n%s" % problem, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

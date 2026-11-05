@@ -35,13 +35,13 @@ def build(cfg):
         book.close()
     path = derived_path(cfg, FILE)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rules, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(rules, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return rules
 
 
 def load(cfg):
     path = derived_path(cfg, FILE)
-    return json.loads(path.read_text()) if path.exists() else {"maps": {}, "allowed": {}}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"maps": {}, "allowed": {}}
 
 
 def size_code(text):

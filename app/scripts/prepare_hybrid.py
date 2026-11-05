@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 
 def sha256(path):
@@ -18,6 +19,16 @@ def sha256(path):
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def rename_directory(source, target):
+    for attempt in range(20):
+        try:
+            return source.rename(target)
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(.5)
 
 
 def write_json(path, data):
@@ -86,9 +97,9 @@ def prepare(source, output):
                     calibration_target = destination / calibration_name
                     calibration_target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(calibration_source, calibration_target)
-            model = json.loads((destination / "model.json").read_text())
-            dictionary = json.loads((destination / config["dictionary_path"]).read_text())
-            booleans = json.loads((destination / config["dictionary"]["boolean_path"]).read_text())
+            model = json.loads((destination / "model.json").read_text(encoding="utf-8"))
+            dictionary = json.loads((destination / config["dictionary_path"]).read_text(encoding="utf-8"))
+            booleans = json.loads((destination / config["dictionary"]["boolean_path"]).read_text(encoding="utf-8"))
             mapping = attribute_names(model, dictionary, booleans)
             display_name = settings.get("display_name") or {"gloves": "Gloves", "bearings": "Ball Bearings"}.get(
                 name, name.replace("_", " ").replace("-", " ").title())
@@ -133,7 +144,7 @@ def prepare(source, output):
                 continue
             shutil.copyfile(extractor / "derived" / filename, staging / "derived" / filename)
         write_json(staging / "extractor.json", config)
-        files = {str(path.relative_to(staging)): sha256(path)
+        files = {path.relative_to(staging).as_posix(): sha256(path)
                  for path in sorted(staging.rglob("*")) if path.is_file()}
         try:
             commit = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
@@ -149,7 +160,7 @@ def prepare(source, output):
         write_json(staging / "runtime.json", registry)
         for path in [staging, *staging.rglob("*")]:
             path.chmod(0o755 if path.is_dir() else 0o644)
-        staging.rename(output)
+        rename_directory(staging, output)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise

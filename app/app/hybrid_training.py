@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from copy import deepcopy
+import gc
 import hashlib
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ import random
 import re
 import shutil
 import tempfile
+import time
 
 from query_pipeline.workbooks import ROLES, human_reviewer, load_dictionary, query_key
 
@@ -65,14 +67,14 @@ def parent_bundle(config):
     if not config.get("parent_runtime"):
         return None, None
     root = Path(config["parent_runtime"])
-    registry = json.loads((root / "runtime.json").read_text())
+    registry = json.loads((root / "runtime.json").read_text(encoding="utf-8"))
     if registry.get("backend") != "hybrid" or registry.get("format_version") != 2:
         raise ValueError("Reviewed hybrid training requires a hybrid parent, not category-first weights")
     from .category_backend import _inside
     for name, checksum in registry.get("files", {}).items():
         if digest(_inside(root, name)) != checksum:
             raise ValueError(f"Parent runtime changed: {name}")
-    return registry, json.loads(_inside(root, registry["config_path"]).read_text())
+    return registry, json.loads(_inside(root, registry["config_path"]).read_text(encoding="utf-8"))
 
 
 def reviewed_inputs(config):
@@ -90,7 +92,7 @@ def approved_map(item):
         raise ValueError(f"{item['name']}: supply both catalog and explicitly approved attribute map")
     if not item.get("catalog"):
         return None
-    mapping = json.loads(Path(item["attribute_map"]).read_text())
+    mapping = json.loads(Path(item["attribute_map"]).read_text(encoding="utf-8"))
     reviewer = mapping.get("reviewed_by")
     if (mapping.get("confirmed_reviewed") is not True or not isinstance(reviewer, str)
             or not human_reviewer(reviewer) or not mapping.get("reviewed_at")):
@@ -171,7 +173,7 @@ def training_summary(config):
         if not identities:
             raise ValueError(f"{item['name']}: review at least one attribute or role span")
         tags = {name: index for index, name in enumerate(["O"] + [prefix + label for label in sorted(identities) for prefix in ("B-", "I-")])}
-        model_config = json.loads((checkpoint / "config.json").read_text())
+        model_config = json.loads((checkpoint / "config.json").read_text(encoding="utf-8"))
         limit = min(int(config.get("max_query_tokens", 128)), model_config.get("max_position_embeddings", 512))
         encode_reviewed(tokenizer, rows, tags, attributes, limit)
         summaries.append({"name": item["name"], "eligible_queries": sum(row["category"] == item["name"] for row in examples),
@@ -466,10 +468,10 @@ def _compile_catalog(item, mapping, attributes, cfg, folder, identity):
             if name:
                 delimiters[attributes[name]].update(separators)
     model, boolean = train._build_artifact(counts, local_cfg, delimiters, set(attributes.values()) | {cfg["brand"]["attribute"]}, count)
-    old_model = json.loads((folder / "model.json").read_text()) if (folder / "model.json").exists() else {}
+    old_model = json.loads((folder / "model.json").read_text(encoding="utf-8")) if (folder / "model.json").exists() else {}
     retained = set(attributes.values()) | {cfg["brand"]["attribute"]}
     old_dictionary_path = folder / cfg["dictionary_path"]
-    old_dictionary = json.loads(old_dictionary_path.read_text()) if old_dictionary_path.exists() else {}
+    old_dictionary = json.loads(old_dictionary_path.read_text(encoding="utf-8")) if old_dictionary_path.exists() else {}
     targets = defaultdict(set)
     for source, decision in rules_by_source.items():
         if decision["decision"] == "ignore":
@@ -500,7 +502,7 @@ def _compile_catalog(item, mapping, attributes, cfg, folder, identity):
     write_json(folder / cfg["dictionary_path"], {name: target for name, target in attributes.items()})
     write_json(folder / cfg["dictionary"]["boolean_path"], sorted(boolean))
     write_json(folder / cfg["brand"]["file"], brands)
-    old_rules = json.loads((folder / "value_rules.json").read_text()) if (folder / "value_rules.json").exists() else {}
+    old_rules = json.loads((folder / "value_rules.json").read_text(encoding="utf-8")) if (folder / "value_rules.json").exists() else {}
     retained_rules = {"maps": {}, "allowed": {}}
     for group in retained_rules:
         for attribute, value in old_rules.get(group, {}).items():
@@ -544,7 +546,7 @@ def snapshot_config(config, folder):
             shutil.copytree(item["initial_model"], target)
             entry["initial_model"] = target.name
         snapshot["categories"].append(entry)
-    snapshot["input_sha256"] = {str(path.relative_to(folder)): digest(path)
+    snapshot["input_sha256"] = {path.relative_to(folder).as_posix(): digest(path)
                                 for path in folder.rglob("*") if path.is_file()}
     write_json(folder / "training.json", snapshot)
     return snapshot
@@ -606,7 +608,7 @@ def train_candidate(config, output):
             shutil.copytree(config["parent_runtime"], staging, dirs_exist_ok=True)
             (staging / "runtime.json").unlink()
         else:
-            settings = json.loads(train.CONFIG_PATH.read_text())
+            settings = json.loads(train.CONFIG_PATH.read_text(encoding="utf-8"))
             settings["families"] = {}
             settings["derived_dir"] = "derived/{family}"
             settings["family"]["profile_path"] = "derived/families.json"
@@ -617,7 +619,7 @@ def train_candidate(config, output):
         for retained_entry in entries:
             settings["families"][retained_entry["id"]].setdefault("display_name", retained_entry["name"])
         profiles_path = staging / settings["family"]["profile_path"]
-        profiles = json.loads(profiles_path.read_text()) if profiles_path.exists() else {}
+        profiles = json.loads(profiles_path.read_text(encoding="utf-8")) if profiles_path.exists() else {}
         audits, identities = {}, {}
         for item in config["categories"]:
             parent = next((entry for entry in entries if entry["name"].casefold() == item["name"].casefold()), None)
@@ -673,7 +675,7 @@ def train_candidate(config, output):
             if previous_support and config.get("parent_runtime"):
                 previous_path = Path(config["parent_runtime"]) / previous_support
                 if previous_path.is_file():
-                    previous = json.loads(previous_path.read_text())
+                    previous = json.loads(previous_path.read_text(encoding="utf-8"))
                     for group in ("attributes", "roles"):
                         for label, forms in previous.get(group, {}).items():
                             if group == "attributes" and translation is not None:
@@ -734,7 +736,7 @@ def train_candidate(config, output):
                                                **{key: digest(Path(item[key])) for key in ("dictionary", "catalog", "attribute_map") if item.get(key)}}
                                               for item in config["categories"]]}
         def publish():
-            files = {str(path.relative_to(staging)): digest(path) for path in staging.rglob("*")
+            files = {path.relative_to(staging).as_posix(): digest(path) for path in staging.rglob("*")
                      if path.is_file() and path != staging / "runtime.json"}
             write_json(staging / "runtime.json", {"format_version": 2, "backend": "hybrid", "config_path": config_relative,
                        "categories": entries, "files": files, "reviewed_queries": len(fit), "provenance": provenance})
@@ -748,7 +750,7 @@ def train_candidate(config, output):
         confidence = calibrate_categories(staging / config_relative, identities, fit, reserved)
         release_runtime_cache(staging)
         publish()
-        staging.rename(output)
+        rename_directory(staging, output)
         evaluation = {"status": "unavailable", "reason": "Inherited DistilBERT and historical search-log training queries are unknown; reserved groups cannot establish independent accuracy.",
                       "fit_queries": len(fit), "reserved_queries": len(reserved),
                       "reserved_never_fit_in_this_run": True, "confidence_model": confidence,
@@ -765,6 +767,17 @@ def train_candidate(config, output):
         raise
 
 
+def rename_directory(source, target):
+    for attempt in range(20):
+        try:
+            return source.rename(target)
+        except PermissionError:
+            if attempt == 19:
+                raise
+            gc.collect()
+            time.sleep(.5)
+
+
 def release_runtime_cache(root):
     """Release validation-only model caches before publishing under its final path."""
     from .extractor import train, extract_hybrid, extract_ner, family, rules, taxonomy
@@ -774,6 +787,7 @@ def release_runtime_cache(root):
         for key in list(cache):
             if marker in str(key):
                 del cache[key]
+    gc.collect()
 
 
 def main():
@@ -788,7 +802,7 @@ def main():
         if name == "train":
             command.add_argument("--epochs", type=int, default=None)
     args = parser.parse_args()
-    config = resolve_inputs(json.loads(args.config.read_text()), args.config.parent)
+    config = resolve_inputs(json.loads(args.config.read_text(encoding="utf-8")), args.config.parent)
     if args.initial_model:
         config["initial_model"] = str(args.initial_model.resolve())
     if getattr(args, "epochs", None) is not None:

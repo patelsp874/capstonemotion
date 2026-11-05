@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from argparse import Namespace
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -18,10 +17,11 @@ from flask import Blueprint, current_app, jsonify, render_template, request, sen
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from .category_backend import RuntimeUnavailable, backend_for_runtime, get_backend
-from .workflow_store import Store, identifier, inside, public_file, storage_root
+from .workflow_store import Store, identifier, inside, public_file, storage_root, try_lock
 
 bp = Blueprint("workflow", __name__)
 PREFIX = "/api/workflow"
+WORKER_STARTUP_SECONDS = 120
 
 
 @bp.get("/demo")
@@ -64,6 +64,12 @@ def failure(exc):
     return jsonify(error="Operation failed. Check file format and writable storage; see the server log for details."), 500
 
 
+def detached_process_options(windows=os.name == "nt"):
+    if windows:
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
 def store():
     result = Store(storage_root(current_app))
     seed_categories(result)
@@ -80,7 +86,7 @@ def seed_categories(storage):
         backend.health()
     except RuntimeUnavailable:
         return
-    registry = json.loads((backend.runtime_dir / "runtime.json").read_text())
+    registry = json.loads((backend.runtime_dir / "runtime.json").read_text(encoding="utf-8"))
     with storage.transaction() as connection:
         if connection.execute("SELECT 1 FROM records WHERE kind='bootstrap'").fetchone():
             return
@@ -149,13 +155,13 @@ def reconcile_jobs(storage):
     with storage.transaction(write=False) as connection:
         jobs = storage.all(connection, "job")
     for job in jobs:
-        if job["status"] not in {"queued", "running"} or time.time() - job["created_at"] < 15:
+        if job["status"] not in {"queued", "running"}:
+            continue
+        if time.time() - job["created_at"] < (WORKER_STARTUP_SECONDS if job["status"] == "queued" else 15):
             continue
         lock = inside(storage.root, f"jobs/{job['id']}/worker.lock")
-        with lock.open("a") as stream:
-            try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        with lock.open("ab") as stream:
+            if not try_lock(stream):
                 continue
             with storage.transaction() as connection:
                 current = storage.get(connection, "job", job["id"])
@@ -299,7 +305,7 @@ def profile(category_id):
         result["catalog_filename"] = catalog["name"]
         approval = fresh_approval(storage, connection, category, False)
         if approval and approval.get("map_id"):
-            mapping = json.loads(storage.path(storage.get(connection, "file", approval["map_id"])).read_text())
+            mapping = json.loads(storage.path(storage.get(connection, "file", approval["map_id"])).read_text(encoding="utf-8"))
             result["approved_fields"] = mapping["fields"]
         draft = storage.find(connection, "attribute_draft", category_id)
         if draft and draft["draft"].get("catalog_sha256") == result["catalog_sha256"]:
@@ -541,13 +547,11 @@ def create_job():
                "preflight": report, "reviewed_queries": report["reviewed_queries"], "created_at": time.time()}
         storage.put(connection, "job", job)
     try:
-        # Pass an already-held lease into the child, covering imports and slow startup too.
-        with (folder / "worker.lock").open("a") as lease, (folder / "training.log").open("xb") as log:
-            fcntl.flock(lease, fcntl.LOCK_EX)
-            subprocess.Popen([sys.executable, "-m", "app.training_worker", str(storage.root), key, str(lease.fileno())],
+        with (folder / "training.log").open("xb") as log:
+            subprocess.Popen([sys.executable, "-m", "app.training_worker", str(storage.root), key],
                              cwd=Path(__file__).resolve().parents[1], stdout=log, stderr=log,
-                             pass_fds=(lease.fileno(),), start_new_session=True,
-                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"},
+                             **detached_process_options())
     except Exception:
         with storage.transaction() as connection:
             job.update(status="failed", error="Could not start the training process. Check server storage permissions.", finished_at=time.time())

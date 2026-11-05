@@ -68,7 +68,7 @@ def build(cfg=None):
                           "tokens": {w: c for w, c in frequency.items() if c >= floor}}
     out = _profile_path(cfg)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(profiles, indent=1, sort_keys=True))
+    out.write_text(json.dumps(profiles, indent=1, sort_keys=True), encoding="utf-8")
     return profiles
 
 
@@ -84,7 +84,7 @@ def load(cfg=None):
             raise FileNotFoundError(
                 "no family profiles; run: python -m app.extractor.family build")
         with _LOCK:
-            _LOADED.setdefault(path, json.loads(path.read_text()))
+            _LOADED.setdefault(path, json.loads(path.read_text(encoding="utf-8")))
     return _LOADED[path]
 
 

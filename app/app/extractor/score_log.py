@@ -26,7 +26,7 @@ def load_events(cfg, path):
     log = cfg["search_log"]
     pattern = re.compile(log["sku_pattern"])
     events = []
-    for record in json.loads(Path(path).read_text()):
+    for record in json.loads(Path(path).read_text(encoding="utf-8")):
         query = (record.get(log["query_field"]) or "").strip()
         found = pattern.search(record.get(log["result_url_field"]) or "")
         if query:
@@ -174,8 +174,8 @@ def main():
               "unseen_events": summarise(unseen) if unseen else None}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "score.json").write_text(json.dumps(report, indent=2) + "\n")
-    (out / "events.json").write_text(json.dumps(rows, indent=1) + "\n")
+    (out / "score.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out / "events.json").write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
 
     for scope in ("all_events", "unseen_events"):
         summary = report[scope]

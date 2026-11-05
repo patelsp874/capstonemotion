@@ -30,7 +30,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / "instance/demo-checks.json")
     args = parser.parse_args()
     category, cases = None, []
-    for line in args.manual_queries.read_text().splitlines():
+    for line in args.manual_queries.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
             category = line[3:].strip()
         match = re.match(r"\d+\. `(.+)`", line)
@@ -52,10 +52,10 @@ def main():
         else:
             assert '<form id="search"' in body and '<tbody id="rows">' in body
     predictions = [request(args.base_url, "/api/extract", {"query": query})[1] for _, query in cases]
-    state = json.loads((args.source_project / "data/state.json").read_text())
+    state = json.loads((args.source_project / "data/state.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as temporary:
         inputs = Path(temporary) / "queries.json"
-        inputs.write_text(json.dumps([query for _, query in cases]))
+        inputs.write_text(json.dumps([query for _, query in cases]), encoding="utf-8")
         result = subprocess.run([sys.executable, "-m", "query_pipeline", "predict", "--model-dir",
                                  str(args.source_project / state["active_model"]), "--input", str(inputs)],
                                 cwd=args.source_project / "query_pipeline", capture_output=True, text=True, check=True)
@@ -78,7 +78,7 @@ def main():
     report = {"endpoints": endpoint_checks, "source_parity_queries": len(cases),
               "manual_80_category_results": dict(counts), "queries": manual}
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "queries"}, indent=2))
     print(f"Detailed results (local only): {args.output}")
 

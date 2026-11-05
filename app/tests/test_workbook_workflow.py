@@ -27,10 +27,10 @@ def test_profile_map_and_blank_workbook_require_human_review(catalog, tmp_path):
     mapping = validate_map(profile, profile)
     assert set(mapping["approved_attributes"]) == {"Color", "Material"}
     map_path, dictionary = tmp_path / "map.json", tmp_path / "dictionary.json"
-    map_path.write_text(json.dumps(mapping))
-    dictionary.write_text(json.dumps(mapping["approved_attributes"]))
+    map_path.write_text(json.dumps(mapping), encoding="utf-8")
+    dictionary.write_text(json.dumps(mapping["approved_attributes"]), encoding="utf-8")
     queries = tmp_path / "queries.csv"
-    queries.write_text('query_string_text,total_events\nblue gloves,2\n=15 mm ball bearing,1\n')
+    queries.write_text('query_string_text,total_events\nblue gloves,2\n=15 mm ball bearing,1\n', encoding="utf-8")
     args = Namespace(catalog=str(catalog), queries=str(queries), category="Gloves",
                      sheet=None, item_column=None, query_field=None, sku_field=None,
                      dictionary=str(dictionary), attribute_map=str(map_path), atc_pairs=None,

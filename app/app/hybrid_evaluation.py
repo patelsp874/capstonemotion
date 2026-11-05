@@ -119,7 +119,7 @@ def evaluate_runtimes(examples, runtimes):
     backends, reasons = {}, {}
     for label, directory in runtimes.items():
         root = Path(directory).resolve()
-        registry = json.loads((root / 'runtime.json').read_text())
+        registry = json.loads((root / 'runtime.json').read_text(encoding="utf-8"))
         reason = independence(registry, examples)
         backend = backend_for_runtime(root)
         backend.health()
@@ -150,7 +150,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     from .hybrid_training import resolve_inputs, reviewed_inputs
-    config = resolve_inputs(json.loads(args.config.read_text()), args.config.parent)
+    config = resolve_inputs(json.loads(args.config.read_text(encoding="utf-8")), args.config.parent)
     _, examples, _ = reviewed_inputs(config)
     runtimes = {'integrated': args.runtime_dir}
     if args.baseline_dir:

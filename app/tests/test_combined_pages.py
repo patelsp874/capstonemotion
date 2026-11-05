@@ -49,7 +49,7 @@ def test_every_element_the_scripts_use_is_on_the_page(client):
     page.feed(client.get("/demo").text)
     static = Path(__file__).parents[1] / "app/static"
     for name in ("workflow.js", "annotation_review.js", "demo.js"):
-        used = set(re.findall(r"""\$\(['"]([\w-]+)['"]\)""", (static / name).read_text()))
+        used = set(re.findall(r"""\$\(['"]([\w-]+)['"]\)""", (static / name).read_text(encoding="utf-8")))
         assert used <= set(page.ids), (name, used - set(page.ids))
 
 

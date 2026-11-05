@@ -47,7 +47,7 @@ class HybridBackend:
             if not isinstance(digest, str) or _digest(path) != digest:
                 raise ValueError(f"runtime checksum mismatch: {relative}")
         config_path = _inside(root, registry.get("config_path"))
-        if str(config_path.relative_to(root)) not in files:
+        if config_path.relative_to(root).as_posix() not in files:
             raise ValueError("extractor configuration is missing from the checksum inventory")
         config = json.loads(config_path.read_text(encoding="utf-8"))
         entries = registry.get("categories")
@@ -65,7 +65,7 @@ class HybridBackend:
             ids.add(identity)
             names.add(name)
             dictionary = _inside(root, entry.get("dictionary"))
-            relative = str(dictionary.relative_to(root))
+            relative = dictionary.relative_to(root).as_posix()
             if files.get(relative) != entry.get("dictionary_sha256"):
                 raise ValueError(f"dictionary checksum/provenance missing for {name}")
             attributes[identity] = set(load_dictionary(dictionary)[0].values())
@@ -79,7 +79,7 @@ class HybridBackend:
 
         def required(path):
             path = Path(path).resolve()
-            if not path.is_relative_to(root) or str(path.relative_to(root)) not in files:
+            if not path.is_relative_to(root) or path.relative_to(root).as_posix() not in files:
                 raise ValueError(f"serving artifact is outside the verified inventory: {path}")
             return path
 

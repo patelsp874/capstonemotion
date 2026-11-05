@@ -16,9 +16,10 @@ Implemented in the working repository on `story/67-merging-code`. All integratio
 
 ## Start and use
 
+Activate your environment and run this from the repository's `app/` directory:
+
 ```sh
-cd "/Users/luketedford/Documents/Capstone Code/attributeextractor/app"
-"/Users/luketedford/Documents/Capstone Code/.venv/bin/python" start_demo.py
+python start_demo.py
 ```
 
 Open `http://127.0.0.1:8080/workbooks`. Default initial model is the existing four-category bundle in `instance/category-demo/`. Default writable management storage is ignored `instance/workflow/`; select another directory using `--storage-dir /private/data/workflow` or `CAPSTONE_STORAGE_DIR`. Every Gunicorn worker must use the same persistent local directory.

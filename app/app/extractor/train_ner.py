@@ -82,7 +82,7 @@ def main(family=None):
     directory.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(directory)
     tokenizer.save_pretrained(directory)
-    (directory / "labels.json").write_text(json.dumps(labels, indent=2))
+    (directory / "labels.json").write_text(json.dumps(labels, indent=2), encoding="utf-8")
     size = sum(f.stat().st_size for f in directory.rglob("*") if f.is_file())
     print("saved %s  %.0f MB  |  %.1f s" % (directory, size / 1e6, time.perf_counter() - started))
 

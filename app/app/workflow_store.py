@@ -18,6 +18,24 @@ from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 
 from werkzeug.utils import secure_filename
 
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
+
+
+def try_lock(stream):
+    try:
+        if fcntl:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        return False
+    return True
+
 
 def storage_root(app):
     return Path(app.config.get("CAPSTONE_STORAGE_DIR") or os.environ.get("CAPSTONE_STORAGE_DIR")
@@ -177,7 +195,7 @@ class Store:
         return key, path
 
     def register(self, connection, key, path, name, kind, category_id=None):
-        record = {"id": key, "path": str(path.relative_to(self.root)), "name": name,
+        record = {"id": key, "path": path.relative_to(self.root).as_posix(), "name": name,
                   "kind": kind, "category_id": category_id, "sha256": digest(path),
                   "created_at": time.time()}
         self.put(connection, "file", record)

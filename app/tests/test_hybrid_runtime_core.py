@@ -15,7 +15,7 @@ def write_json(path, value):
 
 def seed(root, value="Red"):
     from app.extractor.train import CONFIG_PATH
-    config = json.loads(CONFIG_PATH.read_text())
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     settings = dict(config["families"]["gloves"])
     settings.update(data_path=None, ner_path=None)
     settings.pop("gold", None)
@@ -61,11 +61,11 @@ def test_same_family_is_isolated_by_runtime_and_context_is_restored(tmp_path):
 
 def test_inventory_tampering_and_path_escape_fail_health(tmp_path):
     root = seed(tmp_path / "seed")
-    (root / "derived/same/model.json").write_text("{}")
+    (root / "derived/same/model.json").write_text("{}", encoding="utf-8")
     with pytest.raises(RuntimeUnavailable, match="checksum mismatch"):
         HybridBackend(root).health()
     root = seed(tmp_path / "other")
-    registry = json.loads((root / "runtime.json").read_text())
+    registry = json.loads((root / "runtime.json").read_text(encoding="utf-8"))
     registry["files"]["../outside"] = "bad"
     write_json(root / "runtime.json", registry)
     with pytest.raises(RuntimeUnavailable, match="inside"):
@@ -92,14 +92,14 @@ def test_product_code_hyphen_is_not_range_but_explicit_negation_survives():
 def test_declared_corrupt_model_does_not_report_healthy(tmp_path, monkeypatch):
     from app.extractor import extract_ner
     root = seed(tmp_path)
-    config = json.loads((root / "extractor.json").read_text())
+    config = json.loads((root / "extractor.json").read_text(encoding="utf-8"))
     config["families"]["same"]["ner_path"] = "derived/same/ner"
     write_json(root / "extractor.json", config)
-    registry = json.loads((root / "runtime.json").read_text())
+    registry = json.loads((root / "runtime.json").read_text(encoding="utf-8"))
     for name in ("config.json", "tokenizer.json", "model.safetensors"):
         path = root / "derived/same/ner" / name
         path.parent.mkdir(exist_ok=True)
-        path.write_text("corrupt")
+        path.write_text("corrupt", encoding="utf-8")
         registry["files"][str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
     registry["files"]["extractor.json"] = hashlib.sha256((root / "extractor.json").read_bytes()).hexdigest()
     write_json(root / "runtime.json", registry)
@@ -132,7 +132,7 @@ def test_explicit_null_model_path_disables_undeclared_weights(tmp_path):
     model_dir = root / "derived/same/ner"
     model_dir.mkdir()
     for name in ("config.json", "tokenizer.json", "model.safetensors"):
-        (model_dir / name).write_text("unregistered")
+        (model_dir / name).write_text("unregistered", encoding="utf-8")
     with use_runtime(root / "extractor.json"):
         assert extract_ner.available("same") is False
     assert HybridBackend(root).health()["category_models"] == {"Same": False}
@@ -148,7 +148,7 @@ def test_part_number_role_preserves_explicit_exclusion(tmp_path, monkeypatch):
 
 
 def refresh_inventory(root):
-    registry = json.loads((root / 'runtime.json').read_text())
+    registry = json.loads((root / 'runtime.json').read_text(encoding="utf-8"))
     registry['files'] = {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in root.rglob('*') if path.is_file() and path.name != 'runtime.json'}
     for entry in registry['categories']:
@@ -160,7 +160,7 @@ def test_runtime_language_units_and_negation_do_not_leak(tmp_path):
     from app.extractor import rules
     from app.extractor.train import canon_token, quantity_of, use_runtime
     one, two = seed(tmp_path / 'custom'), seed(tmp_path / 'ordinary')
-    config = json.loads((one / 'extractor.json').read_text())
+    config = json.loads((one / 'extractor.json').read_text(encoding="utf-8"))
     config['language']['unit_spellings'].update(volt='v', volts='v', v='v')
     config['language']['unit_bases']['v'] = ['voltage', 1]
     config['language']['negators'].append('lacking')
@@ -186,7 +186,7 @@ def test_partial_word_model_prediction_keeps_exact_boundary_for_review(tmp_path,
     monkeypatch.setattr(extract_hybrid, '_brand_enabled', False)
     root = seed(tmp_path)
     path = root / 'derived/same/model.json'
-    artifact = json.loads(path.read_text())
+    artifact = json.loads(path.read_text(encoding="utf-8"))
     artifact['forms']['coated'] = {'display': 'Coated', 'attrs': {'Color': 100}}
     write_json(path, artifact)
     refresh_inventory(root)
@@ -202,7 +202,7 @@ def test_partial_word_model_prediction_keeps_exact_boundary_for_review(tmp_path,
 def test_conflicting_reviewed_attribute_identity_stays_review_even_with_model(tmp_path, monkeypatch):
     from app.extractor import extract_ner
     root = seed(tmp_path)
-    config = json.loads((root / 'extractor.json').read_text())
+    config = json.loads((root / 'extractor.json').read_text(encoding="utf-8"))
     config['families']['same'].update(reviewed_attributes=['Color', 'Coating'],
                                     reviewed_values_path='derived/same/reviewed_values.json')
     write_json(root / 'extractor.json', config)
@@ -210,7 +210,7 @@ def test_conflicting_reviewed_attribute_identity_stays_review_even_with_model(tm
         'format_version': 1, 'attributes': {
             'Color': {'red': {'values': ['Red'], 'sources': []}},
             'Coating': {'red': {'values': ['Red coating'], 'sources': []}}}, 'roles': {}})
-    registry = json.loads((root / 'runtime.json').read_text())
+    registry = json.loads((root / 'runtime.json').read_text(encoding="utf-8"))
     registry['categories'][0]['attribute_names']['Coating'] = 'Coating'
     write_json(root / 'runtime.json', registry)
     write_json(root / 'dictionaries/same.json', ['Color', 'Coating'])
