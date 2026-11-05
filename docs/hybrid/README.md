@@ -6,7 +6,7 @@ The default is `app/instance/hybrid-demo`: the historical glove DistilBERT plus 
 
 ## Setup on another machine
 
-Use Python 3.12 or newer. A source checkout deliberately excludes the large glove checkpoint. Obtain the trusted `model.safetensors` from your team, matching [model-artifact.json](model-artifact.json). Copy it to `app/app/extractor/derived/ner/model.safetensors`; the matching small tokenizer/configuration files are tracked. Do this before preparing or starting the default runtime. On this Mac the existing checkpoint is retained in that location.
+Use Python 3.12 to 3.14. A source checkout deliberately excludes the large glove checkpoint. Obtain the trusted `model.safetensors` from your team, matching [model-artifact.json](model-artifact.json). Copy it to `app/app/extractor/derived/ner/model.safetensors`; the matching small tokenizer/configuration files are tracked. Do this before preparing or starting the default runtime. On this Mac the existing checkpoint is retained in that location.
 
 The hybrid requirements retain CPU-only PyTorch on Linux and the native wheel on macOS. The existing CI installs `requirements-dev.txt`, which now includes the hybrid stack so the new inference and training tests have their dependencies.
 
@@ -20,7 +20,7 @@ The weights are too large for git, so they live in a private Cloudflare R2 bucke
 
 1. From `app/app/extractor/derived/<family>/`, zip the folder: `zip -r <family>-ner.zip ner`.
 2. Upload it: `npx wrangler@4 r2 object put attributeextractor-weights/<family>-ner.zip --file <family>-ner.zip --remote`.
-3. Put its SHA-256 in `app/weights.json` and commit that.
+3. In `app/weights.json`, update that family's `sha256` and `bytes` for the zip, and `model_sha256` for `model.safetensors`, then commit it. Every launcher then downloads the new weights on its next start and rebuilds its runtime.
 
 Wrangler uploads files up to 315 MB, and `gloves-ner.zip` is already 294 MB. For a larger archive, upload it with rclone or the AWS CLI pointed at the R2 endpoint in `app/weights.json`.
 
@@ -28,7 +28,7 @@ R2 has no spending cap. Usage is far inside the free tier, but set a budget aler
 
 The `cross-platform` GitHub job runs the tests and launchers on Windows and Mac. To also test the weights download and `legacy_tests` there, add the read-only key as the repository secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
-The launcher only downloads weights that are missing, so anyone who already has older weights must delete `derived/<family>/ner` to get the new ones.
+The launcher checks each installed model against `model_sha256`, so it downloads weights that are missing or out of date.
 
 To install an archive you were given instead, run this from `app/`, once for each family:
 
@@ -87,7 +87,7 @@ From `app/` with the hybrid environment:
 
 ```sh
 python scripts/check_hybrid.py
-python scripts/check_hybrid.py --query 'gloves without latex or nitrile'
+python scripts/check_hybrid.py --query "gloves without latex or nitrile"
 python -m pytest -q
 ```
 

@@ -202,8 +202,10 @@ class Store:
         return record
 
     def upload(self, connection, upload, kind, category_id, extensions):
-        name = secure_filename(upload.filename or "")
-        suffix = Path(name).suffix.lower()
+        suffix = Path(upload.filename or "").suffix.lower()
+        name = secure_filename(upload.filename or "") or "upload" + suffix
+        if not name.lower().endswith(suffix):
+            name += suffix
         if suffix not in extensions:
             raise ValueError(f"{kind}: choose {' / '.join(sorted(extensions))}")
         key, path = self.new_path(connection, suffix)
@@ -226,7 +228,7 @@ class Store:
 
     def json_file(self, connection, content, name, kind, category_id):
         key, path = self.new_path(connection, ".json")
-        with path.open("x", encoding="utf-8") as stream:
+        with path.open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(content, stream, indent=2, ensure_ascii=False)
             stream.write("\n")
         return self.register(connection, key, path, name, kind, category_id)

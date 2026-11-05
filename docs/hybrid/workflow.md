@@ -71,9 +71,9 @@ Open problems are in [confidence-issues.md](confidence-issues.md).
 The same approved map can be produced with:
 
 ```sh
-python -m annotation_workbook_generator profile --catalog catalog.xlsx --category 'New Category' --output decisions.json
+python -m annotation_workbook_generator profile --catalog catalog.xlsx --category "New Category" --output decisions.json
 # A human edits and reviews every decision in decisions.json.
-python -m annotation_workbook_generator approve --catalog catalog.xlsx --decisions decisions.json --reviewed-by 'Human Reviewer' --confirm-reviewed --output-dir approved-v1
+python -m annotation_workbook_generator approve --catalog catalog.xlsx --decisions decisions.json --reviewed-by "Human Reviewer" --confirm-reviewed --output-dir approved-v1
 ```
 
 New CLI approvals record the same confirmation metadata as the pages. An old file merely named “approved” with no reviewer/confirmation/date is not silently promoted to a fresh human map approval.

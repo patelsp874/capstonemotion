@@ -1,7 +1,8 @@
 import ast
 from pathlib import Path
-import shutil
+import socket
 import subprocess
+import threading
 import sys
 from types import SimpleNamespace
 
@@ -27,14 +28,31 @@ def test_the_app_starts_without_unix_only_modules():
     subprocess.run([sys.executable, "-c", code], cwd=APP, check=True)
 
 
+def opens_text(call, name):
+    if name != "open":
+        return False
+    values = [argument for argument in call.args] + [keyword.value for keyword in call.keywords if keyword.arg == "mode"]
+    values += [part for value in values if isinstance(value, ast.IfExp) for part in (value.body, value.orelse)]
+    modes = [value.value for value in values if isinstance(value, ast.Constant) and isinstance(value.value, str)]
+    if any("b" in mode for mode in modes):
+        return False
+    target = call.func.value if isinstance(call.func, ast.Attribute) else None
+    return not (isinstance(target, ast.Name) and target.id in {"bundle", "tarfile", "zipfile", "archive", "os", "webbrowser"})
+
+
 def test_all_text_files_are_read_and_written_as_utf8():
     for path in SOURCES:
         for call in calls(path):
             name = getattr(call.func, "attr", getattr(call.func, "id", ""))
-            text_mode = (name == "open" and call.args and isinstance(call.args[-1], ast.Constant)
-                         and isinstance(call.args[-1].value, str) and "b" not in call.args[-1].value)
-            if name in {"read_text", "write_text"} or text_mode:
-                assert any(keyword.arg == "encoding" for keyword in call.keywords), f"{path}:{call.lineno}"
+            if name in {"read_text", "write_text"} or opens_text(call, name):
+                encoding = [keyword for keyword in call.keywords if keyword.arg == "encoding"]
+                assert encoding and getattr(encoding[0].value, "value", "") is not None, f"{path}:{call.lineno}"
+
+
+def test_the_text_check_catches_a_plain_open():
+    plain = ast.parse("open(path)\npath.open()\nopen(path, 'rb')\nbundle.open(name)").body
+    found = [opens_text(line.value, getattr(line.value.func, "attr", getattr(line.value.func, "id", ""))) for line in plain]
+    assert found == [True, True, False, False]
 
 
 def test_stored_paths_use_forward_slashes():
@@ -133,7 +151,7 @@ def test_requirements_install_only_when_they_change(tmp_path, monkeypatch):
     requirements.write_text("flask\n", encoding="utf-8")
     monkeypatch.setattr(launch, "REQUIREMENTS", (requirements,))
     runs = []
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: runs.append(args) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: ("pip" in command and runs.append(command)) or ok())
     python = launch.environment_python(tmp_path / "venv", windows=False)
     python.parent.mkdir(parents=True)
     launch.install_requirements(python)
@@ -147,86 +165,108 @@ def test_requirements_install_only_when_they_change(tmp_path, monkeypatch):
     assert len(runs) == 2
 
 
-def weights_folder(tmp_path, monkeypatch, *families):
-    derived = tmp_path / "derived"
-    monkeypatch.setattr(launch, "EXTRACTOR", derived)
-    for family in families:
-        (derived / family / "ner").mkdir(parents=True)
-        (derived / family / "ner/model.safetensors").write_bytes(b"x")
+class Fetcher:
+    def __init__(self, *families):
+        self.families = set(families)
+
+    def model_file(self, family, derived=None):
+        return Path("%s.safetensors" % family) if family in self.families else None
 
 
-def test_weights_are_not_fetched_when_present(tmp_path, monkeypatch):
-    weights_folder(tmp_path, monkeypatch, "gloves", "bearings")
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: pytest.fail("should not fetch"))
-    launch.fetch_weights(Path("python"))
+def ok(*args, **kwargs):
+    return SimpleNamespace(returncode=0, stdout="", stderr="")
 
 
-def test_missing_weights_are_fetched(tmp_path, monkeypatch):
-    weights_folder(tmp_path, monkeypatch, "gloves")
+def failed(*args, **kwargs):
+    return SimpleNamespace(returncode=1, stdout="", stderr="")
+
+
+def test_the_weights_script_decides_what_to_download(monkeypatch):
     seen = []
-    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: seen.append(command) or SimpleNamespace(returncode=0))
-    launch.fetch_weights(Path("python"))
-    assert seen[0][-1] == "scripts/fetch_weights.py"
+    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: seen.append(command) or ok())
+    launch.fetch_weights(Path("python"), Fetcher("gloves", "bearings"))
+    assert seen[0][-1].endswith("fetch_weights.py")
 
 
-def test_a_failed_fetch_stops_only_without_the_glove_model(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
-    weights_folder(tmp_path, monkeypatch, "gloves")
-    launch.fetch_weights(Path("python"))
+def test_a_failed_fetch_stops_only_without_the_glove_model(monkeypatch, capsys):
+    monkeypatch.setattr(subprocess, "run", failed)
+    launch.fetch_weights(Path("python"), Fetcher("gloves"))
     assert "catalog only" in capsys.readouterr().out
-    shutil.rmtree(tmp_path / "derived")
+    launch.fetch_weights(Path("python"), Fetcher("gloves", "bearings"))
+    assert "already on this computer" in capsys.readouterr().out
     with pytest.raises(launch.CannotStart, match="glove model"):
-        launch.fetch_weights(Path("python"))
+        launch.fetch_weights(Path("python"), Fetcher())
 
 
 def runtime_project(tmp_path, monkeypatch):
     monkeypatch.setattr(launch, "APP", tmp_path)
-    derived = tmp_path / "extractor/derived"
+    derived = tmp_path / "ner" / "extractor/derived"
     (derived / "gloves/ner").mkdir(parents=True)
     monkeypatch.setattr(launch, "EXTRACTOR", derived)
+    monkeypatch.setattr(launch, "BUILD_SCRIPT", tmp_path / "prepare_hybrid.py")
+    (tmp_path / "prepare_hybrid.py").write_text("build", encoding="utf-8")
     (derived.parent / "config.json").write_text("{}", encoding="utf-8")
     (derived / "gloves/model.json").write_text("{}", encoding="utf-8")
     (derived / "gloves/ner/config.json").write_text("{}", encoding="utf-8")
+    (derived / "gloves/ner/model.safetensors").write_bytes(b"weights")
     built = []
 
     def prepare(command, **kwargs):
         built.append(command)
         (tmp_path / launch.RUNTIME).mkdir(parents=True)
         (tmp_path / launch.RUNTIME / "runtime.json").write_text(str(len(built)), encoding="utf-8")
-        return SimpleNamespace(returncode=0)
+        return ok()
     monkeypatch.setattr(subprocess, "run", prepare)
-    return derived, built
+    fetcher = SimpleNamespace(model_file=lambda family, root: next(iter((root / family / "ner").glob("model.safetensors")), None)
+                              if (root / family / "ner").is_dir() else None)
+    return derived, built, fetcher
 
 
-def test_a_runtime_is_rebuilt_only_when_the_code_changes(tmp_path, monkeypatch):
-    derived, built = runtime_project(tmp_path, monkeypatch)
-    launch.prepare_runtime(Path("python"))
-    launch.prepare_runtime(Path("python"))
+def test_a_runtime_is_rebuilt_when_code_or_weights_change(tmp_path, monkeypatch):
+    derived, built, fetcher = runtime_project(tmp_path, monkeypatch)
+
+    def rebuild():
+        launch.prepare_runtime(Path("python"), fetcher)
+    rebuild()
+    rebuild()
     assert len(built) == 1
     (derived / "gloves/ner/config.json").write_text("{\"changed\": 1}", encoding="utf-8")
-    launch.prepare_runtime(Path("python"))
+    rebuild()
     assert len(built) == 1
     (derived / "gloves/model.json").write_bytes(b"{}\r\n")
-    launch.prepare_runtime(Path("python"))
+    rebuild()
     assert len(built) == 2
+    (tmp_path / "prepare_hybrid.py").write_text("build differently", encoding="utf-8")
+    rebuild()
+    assert len(built) == 3
+    (derived / "bearings/ner").mkdir(parents=True)
+    (derived / "bearings/ner/model.safetensors").write_bytes(b"new bearing weights")
+    rebuild()
+    assert len(built) == 4
     assert not (tmp_path / (launch.RUNTIME + "-previous")).exists()
 
 
 def test_a_runtime_from_before_this_launcher_is_rebuilt(tmp_path, monkeypatch):
-    derived, built = runtime_project(tmp_path, monkeypatch)
+    derived, built, fetcher = runtime_project(tmp_path, monkeypatch)
     (tmp_path / launch.RUNTIME).mkdir(parents=True)
     (tmp_path / launch.RUNTIME / "runtime.json").write_text("old", encoding="utf-8")
-    launch.prepare_runtime(Path("python"))
+    launch.prepare_runtime(Path("python"), fetcher)
     assert len(built) == 1 and (tmp_path / launch.RUNTIME / "runtime.json").read_text(encoding="utf-8") == "1"
 
 
-def test_a_failed_rebuild_keeps_the_old_runtime(tmp_path, monkeypatch):
-    derived, built = runtime_project(tmp_path, monkeypatch)
+@pytest.mark.parametrize("problem", [failed, KeyboardInterrupt])
+def test_a_failed_or_interrupted_rebuild_keeps_the_old_runtime(tmp_path, monkeypatch, problem):
+    derived, built, fetcher = runtime_project(tmp_path, monkeypatch)
     (tmp_path / launch.RUNTIME).mkdir(parents=True)
     (tmp_path / launch.RUNTIME / "runtime.json").write_text("old", encoding="utf-8")
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
-    with pytest.raises(launch.CannotStart):
-        launch.prepare_runtime(Path("python"))
+
+    def run(*args, **kwargs):
+        if problem is KeyboardInterrupt:
+            raise KeyboardInterrupt
+        return problem()
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises((launch.CannotStart, KeyboardInterrupt)):
+        launch.prepare_runtime(Path("python"), fetcher)
     assert (tmp_path / launch.RUNTIME / "runtime.json").read_text(encoding="utf-8") == "old"
 
 
@@ -238,10 +278,88 @@ def test_a_busy_port_moves_to_the_next_one(monkeypatch):
         launch.choose_port(8082)
 
 
+def test_a_port_is_free_only_when_it_can_be_bound():
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        assert not launch.is_free(port)
+    assert launch.is_free(port)
+
+
+def serve_once(reply):
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+
+    def answer():
+        connection, _ = server.accept()
+        with connection:
+            connection.recv(1024)
+            connection.sendall(reply)
+        server.close()
+    threading.Thread(target=answer, daemon=True).start()
+    return server.getsockname()[1]
+
+
+def test_another_program_on_the_port_is_not_mistaken_for_this_app():
+    assert not launch.is_this_app(serve_once(b"SSH-2.0-OpenSSH_9.0\r\n"))
+    assert not launch.is_this_app(serve_once(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok"))
+    body = b'{"backend": "hybrid"}'
+    assert launch.is_this_app(serve_once(b"HTTP/1.0 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body))
+
+
+def test_a_running_copy_is_found_on_its_saved_port(tmp_path, monkeypatch):
+    monkeypatch.setattr(launch, "APP", tmp_path)
+    (tmp_path / "instance").mkdir()
+    (tmp_path / launch.PORT_FILE).write_text("8085\n", encoding="utf-8")
+    monkeypatch.setattr(launch, "is_this_app", lambda port: port == 8085)
+    assert launch.running_port(8082) == 8085
+
+
 def test_a_running_copy_is_opened_not_started_twice(monkeypatch):
     opened = []
-    monkeypatch.setattr(launch, "is_this_app", lambda port: True)
+    monkeypatch.setattr(launch, "running_port", lambda port: 8083)
     monkeypatch.setattr(launch.webbrowser, "open", opened.append)
     monkeypatch.setattr(launch, "existing_python", lambda: pytest.fail("should not set up"))
     assert launch.start(8082, True) == 0
-    assert opened == ["http://127.0.0.1:8082/demo"]
+    assert opened == ["http://127.0.0.1:8083/demo"]
+
+
+@pytest.mark.parametrize("system, machine, mac, version, expected", [
+    ("Darwin", "x86_64", (14, 0), (3, 13), "Intel Macs"),
+    ("Darwin", "arm64", (13, 6), (3, 13), "macOS 14"),
+    ("Darwin", "arm64", (15, 1), (3, 14), None),
+    ("Windows", "ARM64", None, (3, 14), "Windows on ARM"),
+    ("Windows", "ARM64", None, (3, 13), None),
+    ("Windows", "AMD64", None, (3, 14), None),
+    ("Linux", "x86_64", None, (3, 12), None),
+])
+def test_unsupported_computers_are_told_before_installing(system, machine, mac, version, expected):
+    problem = launch.platform_problem(system, machine, mac, version)
+    assert (problem is None) if expected is None else (expected in problem)
+
+
+def test_a_failed_environment_is_removed_and_explained(tmp_path, monkeypatch):
+    monkeypatch.setattr(launch, "ROOT", tmp_path)
+    monkeypatch.setattr(launch, "check_platform", lambda version: None)
+
+    def broken(environment, with_pip):
+        environment.mkdir()
+        raise subprocess.CalledProcessError(1, "ensurepip")
+    monkeypatch.setattr(launch.venv, "create", broken)
+    with pytest.raises(launch.CannotStart, match="python3-venv"):
+        launch.create_environment(version=(3, 13))
+    assert not (tmp_path / ".venv").exists()
+
+
+def test_pytorch_that_cannot_load_on_windows_points_to_the_redistributable(monkeypatch):
+    monkeypatch.setattr(subprocess, "run", failed)
+    assert "vc_redist" in launch.torch_problem(Path("python"), windows=True)
+    monkeypatch.setattr(subprocess, "run", ok)
+    assert launch.torch_problem(Path("python"), windows=True) is None
+
+
+def test_reserved_windows_names_get_a_safe_export_folder():
+    from app.review_exports import folder_name
+    assert folder_name("Con") == "con-category" and folder_name("Gloves") == "gloves"

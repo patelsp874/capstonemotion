@@ -2,9 +2,17 @@
 
 The primary demo uses the original glove DistilBERT model with category-specific catalog rules, normalization, units, fuzzy matching and fallbacks. Ball Bearings uses its existing catalog and designation rules; no bearing NER model is bundled in the starting project.
 
-On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click **Start Hybrid Demo.bat**. Both need Python 3.12 or newer from https://www.python.org/downloads/, and the first start asks for the team's read-only key for the model weights. Get it from a teammate.
+On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click **Start Hybrid Demo.bat**. On Linux, run `python3 app/launch.py`. The first start asks for the team's read-only key for the model weights, so get it from a teammate.
 
 The launcher creates `.venv`, installs dependencies, downloads the weights, builds the runtime, finds a free port from 8082 and opens http://127.0.0.1:8082/demo. The first start takes several minutes. Later starts take under a minute. If it says "Already running", it just opens the page.
+
+| Computer | Needs |
+|---|---|
+| Mac | Apple Silicon (M1 or later), macOS 14 or newer, Python 3.12 to 3.14. Intel Macs can't run the current PyTorch. |
+| Windows | Python 3.12 to 3.14 (3.13 or older on ARM laptops) and the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). Keep the project in a short folder such as `C:\capstone`, or turn on long paths when installing Python, because training creates long file paths. |
+| Linux | Python 3.12 to 3.14 and the `python3-venv` package. |
+
+Get Python from https://www.python.org/downloads/. If a downloaded copy won't open, on a Mac right-click the `.command` file and choose **Open**, and on Windows choose **More info → Run anyway**.
 
 - [Run the demo and hand off the project](docs/hybrid/README.md)
 - [Workbook review and category onboarding](docs/hybrid/workflow.md)

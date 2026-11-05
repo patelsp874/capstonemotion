@@ -22,6 +22,7 @@ from query_pipeline.workbooks import ROLES, human_reviewer, load_dictionary, que
 
 from .workflow_store import digest
 
+IDENTITY_SLUG_LENGTH = 24
 ROLE_ALIASES = {**{role: role for role in ROLES}, "CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}
 
 
@@ -602,7 +603,7 @@ def train_candidate(config, output):
     if output.exists() or (output.parent / (output.name + "-training-audit.json")).exists():
         raise ValueError(f"Refusing to overwrite candidate or audit for {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".hybrid-candidate-", dir=output.parent))
+    staging = Path(tempfile.mkdtemp(prefix=".cand-", dir=output.parent))
     try:
         if registry:
             shutil.copytree(config["parent_runtime"], staging, dirs_exist_ok=True)
@@ -623,7 +624,7 @@ def train_candidate(config, output):
         audits, identities = {}, {}
         for item in config["categories"]:
             parent = next((entry for entry in entries if entry["name"].casefold() == item["name"].casefold()), None)
-            identity = parent["id"] if parent else re.sub(r"[^a-z0-9]+", "-", item["name"].casefold()).strip("-") + "-" + hashlib.sha256(item["name"].encode()).hexdigest()[:8]
+            identity = parent["id"] if parent else re.sub(r"[^a-z0-9]+", "-", item["name"].casefold()).strip("-")[:IDENTITY_SLUG_LENGTH] + "-" + hashlib.sha256(item["name"].encode()).hexdigest()[:8]
             attributes = internal_mapping(item, parent)
             checkpoint, checkpoint_source = checkpoint_for(item, config, parent_registry, parent_settings)
             cfg = train._merged({key: value for key, value in settings.items() if key != "families"}, settings["families"].get(identity, {}))

@@ -192,6 +192,7 @@ def test_parent_categories_and_files_survive_adding_category(tmp_path, tiny_chec
 
 def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_checkpoint, monkeypatch):
     from app.extractor.calibrate import Calibrator
+    from app.extractor.extract_hybrid import engine
     from app.extractor.train import load_config, use_runtime
     from app.hybrid_backend import HybridBackend
     rows = [({"model": .9, "share": .9, "rows": 5}, 1.), ({"model": .2, "share": .1, "rows": 1}, 0.)] * 100
@@ -209,6 +210,7 @@ def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_chec
     assert HybridBackend(tmp_path / "candidate").health()["categories"] == ["Widgets"]
     with use_runtime(tmp_path / "candidate/extractor.json"):
         assert Calibrator.load(load_config(category)).fitted["examples"] == 200
+        assert engine(category).rules.calibrator.fitted["examples"] == 200
 
 
 def test_retraining_a_category_drops_its_parent_confidence_model(tmp_path, tiny_checkpoint):

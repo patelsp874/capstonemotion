@@ -4,13 +4,15 @@ from datetime import datetime, timezone
 import getpass
 import hashlib
 import hmac
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 import json
 import os
 from pathlib import Path
+import shutil
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
@@ -21,11 +23,13 @@ MANIFEST = APP / "weights.json"
 ENV_FILE = APP / ".env"
 DOWNLOADS = APP / "instance" / "weights-download"
 DERIVED = APP / "app" / "extractor" / "derived"
+LEGACY_FOLDERS = {"gloves": "ner"}
 KEY_NAMES = ("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 CHUNK = 1 << 20
 ATTEMPTS = 8
 TIMEOUT_SECONDS = 60
+RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 class CannotFetch(Exception):
@@ -60,21 +64,42 @@ def signed_headers(url, access_key, secret, region, now, extra=None, service="s3
     return headers
 
 
+def env_name(line):
+    name = line.partition("=")[0].strip()
+    return name[len("export "):].strip() if name.startswith("export ") else name
+
+
 def read_env_file(path):
+    if not path.is_file():
+        return {}
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise CannotFetch("%s is not saved as plain UTF-8 text. Delete it and start again to be asked for the key." % path)
     values = {}
-    if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            name, separator, value = line.partition("=")
-            if separator and not name.lstrip().startswith("#"):
-                values[name.strip()] = value.strip().strip("'\"")
+    for line in text.splitlines():
+        name, separator, value = line.partition("=")
+        if not separator or name.lstrip().startswith("#"):
+            continue
+        value = value.split(" #")[0].strip()
+        if len(value) >= 2 and value[0] in "'\"" and value[-1] == value[0]:
+            value = value[1:-1]
+        values[env_name(line)] = value
     return values
 
 
 def save_keys(path, keys):
-    kept = [line for line in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else [])
-            if line.partition("=")[0].strip() not in KEY_NAMES]
-    path.write_text("\n".join(kept + ["%s=%s" % pair for pair in keys.items()]) + "\n", encoding="utf-8")
-    path.chmod(0o600)
+    kept = [line for line in (path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else [])
+            if env_name(line) not in KEY_NAMES]
+    text = "\n".join(kept + ["%s=%s" % pair for pair in keys.items()]) + "\n"
+    descriptor, temporary = tempfile.mkstemp(prefix=".env-", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def credentials(env_file=ENV_FILE, interactive=None):
@@ -97,7 +122,9 @@ def credentials(env_file=ENV_FILE, interactive=None):
     return keys
 
 
-def ssl_context():
+def ssl_context(windows=os.name == "nt"):
+    if windows:
+        return ssl.create_default_context()
     try:
         import certifi
     except ImportError:
@@ -117,20 +144,19 @@ def file_digest(path):
     return digest.hexdigest()
 
 
-RETRY_STATUSES = {429, 500, 502, 503, 504}
-
-
 def key_problem(status):
     if status in (401, 403):
         return ("Cloudflare refused the key (error %d). Check that this computer's date and time are set automatically, "
                 "then check the key with a teammate and fix or delete %s." % (status, ENV_FILE))
+    if status == 404:
+        return "The weights are not in the bucket yet (error 404). Ask whoever published them to upload the file named in weights.json."
     return "Cloudflare returned error %d. Try again in a few minutes." % status
 
 
 def connection_problem(error):
     if isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
-        return ("The secure connection could not be checked because this Python has no certificate list. "
-                "Start the app with the launcher, which uses its own, or on a Mac run Install Certificates in the Python folder.")
+        return ("This computer could not check Cloudflare's secure certificate (%s). A school or antivirus network filter can cause this. "
+                "Try another network, or start the app with the launcher." % getattr(error, "reason", error))
     return ("The download keeps failing (%s). Check your internet and start again. It will continue where it stopped." % error)
 
 
@@ -142,26 +168,42 @@ def fetch_chunks(url, keys, region, partial, opener=urlopen, announce=print):
     with opener(Request(url, headers=headers), timeout=TIMEOUT_SECONDS, context=ssl_context()) as response:
         if offset and response.status != 206:
             offset = 0
-        total = offset + int(response.headers.get("Content-Length") or 0)
+        length = response.headers.get("Content-Length")
+        total = offset + int(length) if length else None
         last_report = time.monotonic()
-        with partial.open("ab" if offset else "wb") as stream:
+        try:
+            stream = partial.open("ab" if offset else "wb")
+        except OSError as problem:
+            raise CannotFetch("Could not save the download in %s (%s)." % (partial.parent, problem))
+        with stream:
             for block in iter(lambda: response.read(CHUNK), b""):
-                stream.write(block)
+                try:
+                    stream.write(block)
+                except OSError as problem:
+                    raise CannotFetch("Could not save the download in %s (%s). Check that the disk has free space." % (partial.parent, problem))
                 offset += len(block)
                 if time.monotonic() - last_report > 5:
-                    announce("  %d of %d MB" % (offset >> 20, total >> 20), flush=True)
+                    announce("  %d of %d MB" % (offset >> 20, (total or offset) >> 20), flush=True)
                     last_report = time.monotonic()
+        if total is not None and offset < total:
+            raise IncompleteRead(b"", total - offset)
 
 
 def download(manifest, entry, keys, folder=DOWNLOADS, opener=urlopen, announce=print, pause=time.sleep):
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / entry["key"]
-    partial = folder / (entry["key"] + ".part")
+    if target.is_file() and file_digest(target) == entry["sha256"]:
+        return target
+    partial = folder / (entry["sha256"] + ".part")
+    if shutil.disk_usage(folder).free < entry["bytes"] * 2:
+        raise CannotFetch("The %s weights need about %d MB of free disk space." % (entry["family"], entry["bytes"] * 2 >> 20))
     url = object_url(manifest, entry["key"])
     for attempt in range(1, ATTEMPTS + 1):
         try:
             fetch_chunks(url, keys, manifest["region"], partial, opener, announce)
-            break
+            if partial.stat().st_size >= entry["bytes"]:
+                break
+            raise IncompleteRead(b"", entry["bytes"] - partial.stat().st_size)
         except HTTPError as error:
             if error.code == 416:
                 break
@@ -170,9 +212,7 @@ def download(manifest, entry, keys, folder=DOWNLOADS, opener=urlopen, announce=p
             announce("  Cloudflare is busy (error %d). Retrying (%d of %d)..." % (error.code, attempt, ATTEMPTS - 1), flush=True)
             pause(min(30, 2 ** attempt))
         except (URLError, OSError, HTTPException) as error:
-            if isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError):
-                raise CannotFetch(connection_problem(error))
-            if attempt == ATTEMPTS:
+            if isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError) or attempt == ATTEMPTS:
                 raise CannotFetch(connection_problem(error))
             announce("  Connection dropped. Retrying (%d of %d)..." % (attempt, ATTEMPTS - 1), flush=True)
             pause(min(30, 2 ** attempt))
@@ -183,23 +223,33 @@ def download(manifest, entry, keys, folder=DOWNLOADS, opener=urlopen, announce=p
     return target
 
 
-def is_installed(family, derived=DERIVED):
-    return (derived / family / "ner" / "model.safetensors").is_file()
+def model_file(family, derived=None):
+    derived = derived or DERIVED
+    for folder in [family + "/ner"] + ([LEGACY_FOLDERS[family]] if family in LEGACY_FOLDERS else []):
+        candidate = derived / folder / "model.safetensors"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def is_installed(entry, derived=None):
+    found = model_file(entry["family"], derived)
+    return bool(found) and file_digest(found) == entry["model_sha256"]
 
 
 def install(entry, archive):
     done = subprocess.run([sys.executable, "-m", "app.extractor.install_weights", str(archive), "--sha256", entry["sha256"],
                            "--family", entry["family"]], cwd=APP, env={**os.environ, "PYTHONUTF8": "1"})
     if done.returncode:
-        raise CannotFetch("Installing the %s weights failed. Read the message above." % entry["family"])
+        raise CannotFetch("Installing the %s weights failed. Read the message above. The download is kept, so starting again won't download it twice." % entry["family"])
     archive.unlink()
 
 
 def fetch_missing(families=None):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    missing = [entry for entry in manifest["files"] if (not families or entry["family"] in families) and not is_installed(entry["family"])]
+    missing = [entry for entry in manifest["files"] if (not families or entry["family"] in families) and not is_installed(entry)]
     if not missing:
-        print("The model weights are already installed.", flush=True)
+        print("The model weights are installed and up to date.", flush=True)
         return
     keys = credentials()
     for entry in missing:
@@ -208,7 +258,7 @@ def fetch_missing(families=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Download any missing model weights from the team's Cloudflare storage.")
+    parser = argparse.ArgumentParser(description="Download any missing or outdated model weights from the team's Cloudflare storage.")
     parser.add_argument("--family", action="append")
     args = parser.parse_args()
     try:

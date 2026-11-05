@@ -5,6 +5,9 @@ on:
     branches: [story/cross-platform]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
