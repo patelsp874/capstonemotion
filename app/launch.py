@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -83,19 +84,52 @@ def has_weights(*folders):
     return any((EXTRACTOR / folder / "model.safetensors").is_file() for folder in folders)
 
 
-def prepare_runtime(python):
-    if (APP / RUNTIME / "runtime.json").is_file():
+def fetch_weights(python):
+    if has_weights("gloves/ner", "ner") and has_weights("bearings/ner"):
         return
-    if not has_weights("gloves/ner", "ner"):
-        raise CannotStart(
-            "The glove model weights are missing. They are too large for git, so get the weights archive from a teammate, then run:\n\n"
-            "    cd \"%s\"\n    \"%s\" -m app.extractor.install_weights ARCHIVE --family gloves\n\n"
-            "Do the same with --family bearings for the bearing weights, then start again." % (APP, python))
-    if not has_weights("bearings/ner"):
+    if subprocess.run([str(python), "-B", "scripts/fetch_weights.py"], cwd=APP, env=child_environment()).returncode:
+        if not has_weights("gloves/ner", "ner"):
+            raise CannotStart("The app can't start without the glove model weights.")
         print("Warning: no bearing model weights, so ball bearings use the catalog only.", flush=True)
+
+
+def source_digest():
+    digest = hashlib.sha256()
+    files = [EXTRACTOR.parent / "config.json"] + [path for path in EXTRACTOR.rglob("*.json") if "ner" not in path.parts and "ner-reviewed" not in path.parts]
+    for path in sorted(files):
+        digest.update(path.relative_to(EXTRACTOR.parent).as_posix().encode("utf-8"))
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()
+
+
+def build_runtime(python, stamp, wanted):
     print("Preparing the model runtime. This takes about a minute...", flush=True)
     if subprocess.run([str(python), "-B", "scripts/prepare_hybrid.py", "--output", RUNTIME], cwd=APP, env=child_environment()).returncode:
         raise CannotStart("Preparing the model runtime failed. Read the message above, fix it, and start again.")
+    stamp.write_text(wanted + "\n", encoding="utf-8")
+
+
+def prepare_runtime(python):
+    runtime, stamp = APP / RUNTIME, APP / (RUNTIME + ".source")
+    wanted = source_digest()
+    if not (runtime / "runtime.json").is_file():
+        return build_runtime(python, stamp, wanted)
+    if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == wanted:
+        return None
+    print("The code changed since this runtime was built, so it needs rebuilding.", flush=True)
+    previous = APP / (RUNTIME + "-previous")
+    shutil.rmtree(previous, ignore_errors=True)
+    try:
+        runtime.rename(previous)
+    except OSError as problem:
+        raise CannotStart("Could not replace the old runtime (%s). Close any other copy of the app and start again." % problem)
+    try:
+        build_runtime(python, stamp, wanted)
+    except CannotStart:
+        previous.rename(runtime)
+        raise
+    shutil.rmtree(previous, ignore_errors=True)
+    return None
 
 
 def child_environment():
@@ -145,6 +179,7 @@ def start(first_port, open_browser):
         return 0
     python = existing_python() or create_environment()
     install_requirements(python)
+    fetch_weights(python)
     prepare_runtime(python)
     port = choose_port(first_port)
     print("Loading the models...", flush=True)

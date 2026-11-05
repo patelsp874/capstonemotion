@@ -100,7 +100,7 @@ def test_declared_corrupt_model_does_not_report_healthy(tmp_path, monkeypatch):
         path = root / "derived/same/ner" / name
         path.parent.mkdir(exist_ok=True)
         path.write_text("corrupt", encoding="utf-8")
-        registry["files"][str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
+        registry["files"][path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     registry["files"]["extractor.json"] = hashlib.sha256((root / "extractor.json").read_bytes()).hexdigest()
     write_json(root / "runtime.json", registry)
     monkeypatch.setattr(extract_ner, "available", lambda family: True)
@@ -149,7 +149,7 @@ def test_part_number_role_preserves_explicit_exclusion(tmp_path, monkeypatch):
 
 def refresh_inventory(root):
     registry = json.loads((root / 'runtime.json').read_text(encoding="utf-8"))
-    registry['files'] = {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+    registry['files'] = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                          for path in root.rglob('*') if path.is_file() and path.name != 'runtime.json'}
     for entry in registry['categories']:
         entry['dictionary_sha256'] = registry['files'][entry['dictionary']]

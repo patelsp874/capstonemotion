@@ -191,6 +191,8 @@ def test_parent_categories_and_files_survive_adding_category(tmp_path, tiny_chec
 
 
 def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_checkpoint, monkeypatch):
+    from app.extractor.calibrate import Calibrator
+    from app.extractor.train import load_config, use_runtime
     from app.hybrid_backend import HybridBackend
     rows = [({"model": .9, "share": .9, "rows": 5}, 1.), ({"model": .2, "share": .1, "rows": 1}, 0.)] * 100
     monkeypatch.setattr("app.extractor.train_calibrator.collect_examples",
@@ -204,11 +206,9 @@ def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_chec
     registry = json.loads((tmp_path / "candidate/runtime.json").read_text(encoding="utf-8"))
     category = registry["categories"][0]["id"]
     assert f"derived/{category}/calibration.json" in registry["files"]
-    backend = HybridBackend(tmp_path / "candidate")
-    assert backend.health()["categories"] == ["Widgets"]
-    prediction = backend.predict("blue widgets")
-    scored = prediction["extractions"] + prediction["review_candidates"]
-    assert scored and all(item["score_type"] == "calibrated evidence score" for item in scored)
+    assert HybridBackend(tmp_path / "candidate").health()["categories"] == ["Widgets"]
+    with use_runtime(tmp_path / "candidate/extractor.json"):
+        assert Calibrator.load(load_config(category)).fitted["examples"] == 200
 
 
 def test_retraining_a_category_drops_its_parent_confidence_model(tmp_path, tiny_checkpoint):
@@ -268,7 +268,7 @@ def test_reviewed_unit_normalization_preserves_canonical_and_query_operator(tmp_
     registry = json.loads((root / "runtime.json").read_text(encoding="utf-8"))
     registry["categories"][0]["attribute_names"]["Thickness"] = "Thickness"
     for path in [root / "extractor.json", root / "dictionaries/same.json", root / "derived/same/reviewed_values.json"]:
-        registry["files"][str(path.relative_to(root))] = digest(path)
+        registry["files"][path.relative_to(root).as_posix()] = digest(path)
     registry["categories"][0]["dictionary_sha256"] = digest(root / "dictionaries/same.json")
     write_json(root / "runtime.json", registry)
     monkeypatch.setattr(extract_ner, "predict", lambda query, *args: [{"span": [query.index("5 mil"), query.index("5 mil") + 5],

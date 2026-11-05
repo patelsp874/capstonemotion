@@ -1,5 +1,6 @@
 import ast
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from app.workflow import detached_process_options
 
 APP = Path(__file__).parents[1]
 ROOT = APP.parent
-SOURCES = [path for folder in ("app", "query_pipeline", "annotation_workbook_generator", "scripts")
+SOURCES = [path for folder in ("app", "query_pipeline", "annotation_workbook_generator", "scripts", "tests")
            for path in (APP / folder).rglob("*.py")] + [APP / "start_demo.py", APP / "launch.py"]
 
 
@@ -127,11 +128,87 @@ def test_requirements_install_only_when_they_change(tmp_path, monkeypatch):
     assert len(runs) == 2
 
 
-def test_missing_weights_say_how_to_get_them(tmp_path, monkeypatch):
+def weights_folder(tmp_path, monkeypatch, *families):
+    derived = tmp_path / "derived"
+    monkeypatch.setattr(launch, "EXTRACTOR", derived)
+    for family in families:
+        (derived / family / "ner").mkdir(parents=True)
+        (derived / family / "ner/model.safetensors").write_bytes(b"x")
+
+
+def test_weights_are_not_fetched_when_present(tmp_path, monkeypatch):
+    weights_folder(tmp_path, monkeypatch, "gloves", "bearings")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: pytest.fail("should not fetch"))
+    launch.fetch_weights(Path("python"))
+
+
+def test_missing_weights_are_fetched(tmp_path, monkeypatch):
+    weights_folder(tmp_path, monkeypatch, "gloves")
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: seen.append(command) or SimpleNamespace(returncode=0))
+    launch.fetch_weights(Path("python"))
+    assert seen[0][-1] == "scripts/fetch_weights.py"
+
+
+def test_a_failed_fetch_stops_only_without_the_glove_model(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
+    weights_folder(tmp_path, monkeypatch, "gloves")
+    launch.fetch_weights(Path("python"))
+    assert "catalog only" in capsys.readouterr().out
+    shutil.rmtree(tmp_path / "derived")
+    with pytest.raises(launch.CannotStart, match="glove model"):
+        launch.fetch_weights(Path("python"))
+
+
+def runtime_project(tmp_path, monkeypatch):
     monkeypatch.setattr(launch, "APP", tmp_path)
-    monkeypatch.setattr(launch, "EXTRACTOR", tmp_path / "derived")
-    with pytest.raises(launch.CannotStart, match="install_weights"):
+    derived = tmp_path / "extractor/derived"
+    (derived / "gloves/ner").mkdir(parents=True)
+    monkeypatch.setattr(launch, "EXTRACTOR", derived)
+    (derived.parent / "config.json").write_text("{}", encoding="utf-8")
+    (derived / "gloves/model.json").write_text("{}", encoding="utf-8")
+    (derived / "gloves/ner/config.json").write_text("{}", encoding="utf-8")
+    built = []
+
+    def prepare(command, **kwargs):
+        built.append(command)
+        (tmp_path / launch.RUNTIME).mkdir(parents=True)
+        (tmp_path / launch.RUNTIME / "runtime.json").write_text(str(len(built)), encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(subprocess, "run", prepare)
+    return derived, built
+
+
+def test_a_runtime_is_rebuilt_only_when_the_code_changes(tmp_path, monkeypatch):
+    derived, built = runtime_project(tmp_path, monkeypatch)
+    launch.prepare_runtime(Path("python"))
+    launch.prepare_runtime(Path("python"))
+    assert len(built) == 1
+    (derived / "gloves/ner/config.json").write_text("{\"changed\": 1}", encoding="utf-8")
+    launch.prepare_runtime(Path("python"))
+    assert len(built) == 1
+    (derived / "gloves/model.json").write_bytes(b"{}\r\n")
+    launch.prepare_runtime(Path("python"))
+    assert len(built) == 2
+    assert not (tmp_path / (launch.RUNTIME + "-previous")).exists()
+
+
+def test_a_runtime_from_before_this_launcher_is_rebuilt(tmp_path, monkeypatch):
+    derived, built = runtime_project(tmp_path, monkeypatch)
+    (tmp_path / launch.RUNTIME).mkdir(parents=True)
+    (tmp_path / launch.RUNTIME / "runtime.json").write_text("old", encoding="utf-8")
+    launch.prepare_runtime(Path("python"))
+    assert len(built) == 1 and (tmp_path / launch.RUNTIME / "runtime.json").read_text(encoding="utf-8") == "1"
+
+
+def test_a_failed_rebuild_keeps_the_old_runtime(tmp_path, monkeypatch):
+    derived, built = runtime_project(tmp_path, monkeypatch)
+    (tmp_path / launch.RUNTIME).mkdir(parents=True)
+    (tmp_path / launch.RUNTIME / "runtime.json").write_text("old", encoding="utf-8")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=1))
+    with pytest.raises(launch.CannotStart):
         launch.prepare_runtime(Path("python"))
+    assert (tmp_path / launch.RUNTIME / "runtime.json").read_text(encoding="utf-8") == "old"
 
 
 def test_a_busy_port_moves_to_the_next_one(monkeypatch):

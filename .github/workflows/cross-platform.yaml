@@ -24,3 +24,19 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - run: python -m pytest legacy_tests -q
+      - name: Windows launcher reaches the weights step
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: cmd
+        run: |
+          call "Start Hybrid Demo.bat" --no-browser < NUL > launcher.txt 2>&1
+          type launcher.txt
+          findstr /C:"read-only key" launcher.txt
+      - name: Mac launcher reaches the weights step
+        if: runner.os == 'macOS'
+        working-directory: .
+        shell: bash
+        run: |
+          sh "./Start Hybrid Demo.command" --no-browser < /dev/null > launcher.txt 2>&1 || true
+          cat launcher.txt
+          grep -q "read-only key" launcher.txt

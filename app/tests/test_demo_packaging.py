@@ -30,7 +30,7 @@ def test_preparation_copies_only_minimum_artifacts_and_refuses_overwrite(tmp_pat
     source = source_project(tmp_path)
     output = tmp_path / "runtime"
     report = prepare(source, output)
-    files = {str(path.relative_to(output)) for path in output.rglob('*') if path.is_file()}
+    files = {path.relative_to(output).as_posix() for path in output.rglob('*') if path.is_file()}
     assert files == {*(f"model/{name}" for name in RUNTIME_FILES),
                      "dictionaries/01.json", "runtime.json", "artifact-inventory.json"}
     assert report["artifact_bytes"] == sum(item["bytes"] for item in report["files"])

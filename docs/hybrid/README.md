@@ -12,7 +12,19 @@ The hybrid requirements retain CPU-only PyTorch on Linux and the native wheel on
 
 On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click **Start Hybrid Demo.bat**. The launcher runs `app/launch.py`, which sets up what is missing and starts the app.
 
-To install the weights you were given, run this from `app/`, once for each family:
+### Model weights
+
+The weights are too large for git, so they live in a private Cloudflare R2 bucket. The first start asks for the team's read-only key, saves it in `app/.env`, which git ignores, then downloads, verifies and installs the weights. A dropped connection continues where it stopped. Get the key from a teammate, and never commit it. To set it without being asked, use the `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` environment variables.
+
+`app/weights.json` lists the bucket and a checksum for each archive. To publish new weights:
+
+1. From `app/app/extractor/derived/<family>/`, zip the folder: `zip -r <family>-ner.zip ner`.
+2. Upload it: `npx wrangler@4 r2 object put attributeextractor-weights/<family>-ner.zip --file <family>-ner.zip --remote`.
+3. Put its SHA-256 in `app/weights.json` and commit that.
+
+The launcher only downloads weights that are missing, so anyone who already has older weights must delete `derived/<family>/ner` to get the new ones.
+
+To install an archive you were given instead, run this from `app/`, once for each family:
 
 ```sh
 python -m app.extractor.install_weights ARCHIVE --family gloves
@@ -31,7 +43,7 @@ python scripts/prepare_hybrid.py --output instance/hybrid-demo
 python start_demo.py --runtime-dir instance/hybrid-demo --storage-dir instance/hybrid-workflow --port 8082
 ```
 
-After pulling code that changes the extractor, delete `app/instance/hybrid-demo` so the launcher rebuilds it. Your reviews are in `app/instance/hybrid-workflow`, so keep that folder.
+After you pull code that changes the extractor, the launcher rebuilds `app/instance/hybrid-demo` by itself. Your reviews are in `app/instance/hybrid-workflow`, so keep that folder.
 
 Preparation refuses an existing output directory. Preserve previous runtimes and choose a new directory when rebuilding. It copies local catalog artifacts and the actual glove weights; it does not download a model or create annotations. Missing declared weights fail validation. A category explicitly configured without NER uses catalog fallback.
 

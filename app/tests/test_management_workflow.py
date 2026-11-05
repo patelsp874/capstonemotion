@@ -156,7 +156,7 @@ def test_invalid_reviewed_uploads_fail_before_training(managed, defect, message)
     assert managed.get("/api/workflow/state").json["categories"][0]["reviewed"] == []
     storage = Store(storage_root(managed.application))
     with storage.transaction(write=False) as connection:
-        assert {str(path.relative_to(storage.root)) for path in (storage.root / "files").iterdir()} == {record["path"] for record in storage.all(connection, "file")}
+        assert {path.relative_to(storage.root).as_posix() for path in (storage.root / "files").iterdir()} == {record["path"] for record in storage.all(connection, "file")}
 
 
 def test_blank_draft_is_zero_eligible_and_bad_selection_is_actionable(managed):
