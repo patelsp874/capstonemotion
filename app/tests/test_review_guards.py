@@ -48,7 +48,7 @@ def test_a_disallowed_value_always_goes_to_review(monkeypatch, bias):
 
 
 def test_the_demo_says_from_only_for_a_real_range():
-    page = (Path(__file__).parents[1] / "app/static/demo.html").read_text()
+    page = (Path(__file__).parents[1] / "app/static/demo.js").read_text()
     assert 'between: "between"' in page
     assert 'a.op === "between" && top.range ? "from" : OPS[a.op]' in page
     assert "range: entry.range" in page

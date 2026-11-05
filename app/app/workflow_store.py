@@ -143,6 +143,13 @@ class Store:
             raise ValueError(f"Unknown {kind}; reload the page and select a saved record")
         return json.loads(row[0])
 
+    def find(self, connection, kind, key):
+        row = connection.execute("SELECT data FROM records WHERE kind=? AND id=?", (kind, key)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def delete(self, connection, kind, key):
+        connection.execute("DELETE FROM records WHERE kind=? AND id=?", (kind, key))
+
     def all(self, connection, kind):
         return [json.loads(row[0]) for row in connection.execute(
             "SELECT data FROM records WHERE kind=? ORDER BY rowid", (kind,))]

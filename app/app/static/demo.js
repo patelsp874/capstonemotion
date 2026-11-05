@@ -1,196 +1,3 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Query attribute extractor</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --paper: #F6F7F5;
-    --panel: #FFFFFF;
-    --ink: #1B2430;
-    --steel: #5B6B7B;
-    --line: #D5DBE0;
-    --hivis: #F2C230;
-    --ok: #2F7D4F;
-    --review: #A86A12;
-    --low: #9AA5AF;
-    --not: #B23B3B;
-    --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
-    --display: "Barlow Semi Condensed", "Barlow", "Arial Narrow", sans-serif;
-    --mono: "IBM Plex Mono", Menlo, Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font: 400 17px/1.5 var(--body);
-  }
-  main { max-width: 980px; margin: 0 auto; padding: 40px 24px 80px; }
-
-  header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-  h1 { font: 600 28px/1.2 var(--display); margin: 0; }
-  .engine { color: var(--steel); font-size: 15px; }
-  .engine b { font-weight: 500; color: var(--ink); }
-  .intro { color: var(--steel); margin: 6px 0 28px; max-width: 62ch; }
-
-  form { display: flex; gap: 0; border: 2px solid var(--ink); background: var(--panel); }
-  input[type=search] {
-    flex: 1; min-width: 0; border: 0; padding: 16px 18px;
-    font: 500 20px var(--body); color: var(--ink); background: transparent;
-  }
-  input[type=search]:focus { outline: none; }
-  form:focus-within { box-shadow: 0 0 0 4px var(--hivis); }
-  button.go {
-    border: 0; background: var(--ink); color: #fff; padding: 0 28px;
-    font: 600 18px var(--display); cursor: pointer;
-  }
-  button.go:hover { background: #2C3A4B; }
-  button.go:focus-visible { outline: 3px solid var(--hivis); outline-offset: -3px; }
-  button.go:disabled { opacity: .6; cursor: wait; }
-
-  .examples { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--steel); font-size: 15px; }
-  .examples button {
-    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-    padding: 5px 12px; font: 400 15px var(--body); cursor: pointer; border-radius: 3px;
-  }
-  .examples button:hover { border-color: var(--steel); }
-  .examples button:focus-visible { outline: 3px solid var(--hivis); outline-offset: 1px; }
-
-  .message { margin-top: 40px; color: var(--steel); }
-  .message.error { color: var(--not); }
-  .message code { font-family: var(--mono); font-size: 14px; background: #fff; padding: 2px 6px; border: 1px solid var(--line); }
-
-  /* The parsed query: the one bold element on the page */
-  .parsed {
-    margin: 44px 0 36px; display: flex; flex-wrap: wrap; align-items: flex-start;
-    gap: 6px 10px; font: 600 clamp(30px, 5vw, 48px)/1.1 var(--display);
-  }
-  .seg { display: inline-flex; flex-direction: column; gap: 8px; }
-  .seg .word { padding-bottom: 4px; }
-  .seg.hit .word { border-bottom: 6px solid var(--c, var(--hivis)); }
-  .seg.hit.ne .word { text-decoration: line-through; text-decoration-thickness: 4px; text-decoration-color: var(--not); }
-  .seg.role .word { border-bottom: 6px dotted var(--low); }
-  .seg.miss .word { color: var(--low); }
-  .seg .tag { font: 500 14px/1.3 var(--body); color: var(--steel); max-width: 14ch; }
-  .seg.rejected .word { border-bottom-style: dashed; opacity: .55; }
-
-  h2 { font: 600 20px var(--display); margin: 0 0 10px; }
-  .table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); }
-  table { width: 100%; border-collapse: collapse; font-size: 16px; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-weight: 500; color: var(--steel); font-size: 14px; }
-  tbody tr:last-child td { border-bottom: 0; }
-  tr.rejected td { color: var(--low); }
-  .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; background: var(--c); vertical-align: 1px; }
-  .value { font-weight: 600; }
-  .converted { color: var(--steel); font-size: 14px; }
-  .product { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); font-size: 14px; text-transform: capitalize; }
-  .product.main { border-color: var(--ink); font-weight: 600; }
-  .family-line b { text-transform: capitalize; }
-  .family-line b.undefined { color: var(--review); }
-  .family-line .crumbs { color: var(--ink); }
-  .op { color: var(--steel); font-weight: 400; }
-  .op.ne { color: var(--not); font-weight: 600; }
-  .bar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
-  .bar span { flex: 0 0 64px; height: 6px; background: var(--line); position: relative; }
-  .bar span i { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
-  .status { font-size: 14px; font-weight: 500; white-space: nowrap; }
-  .status.accepted { color: var(--ok); }
-  .status.needs_review { color: var(--review); }
-  .status.rejected { color: var(--low); }
-  details summary { cursor: pointer; color: var(--steel); font-size: 14px; }
-  details summary:focus-visible { outline: 3px solid var(--hivis); }
-  details ul { margin: 6px 0 0; padding-left: 18px; color: var(--steel); font-size: 14px; }
-  details .alt { color: var(--ink); }
-
-  .unmatched { margin-top: 16px; color: var(--steel); font-size: 15px; }
-  .unmatched b { font-weight: 500; color: var(--ink); }
-
-  .json { margin-top: 36px; }
-  .json-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-  .tabs { display: flex; gap: 4px; }
-  .tabs button {
-    border: 1px solid var(--line); background: transparent; padding: 4px 12px;
-    font: 500 14px var(--body); color: var(--steel); cursor: pointer; border-radius: 3px;
-  }
-  .tabs button[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .tabs button:focus-visible { outline: 3px solid var(--hivis); outline-offset: 1px; }
-  .copy { margin-left: auto; border: 0; background: none; color: var(--steel); font: 500 14px var(--body); cursor: pointer; text-decoration: underline; }
-  pre {
-    margin: 10px 0 0; padding: 18px; background: var(--ink); color: #E8ECEF;
-    font: 400 13.5px/1.55 var(--mono); overflow: auto; max-height: 460px;
-  }
-  pre .k { color: #9CC4E4; } pre .s { color: #F2D27A; } pre .n { color: #A8D8B0; }
-
-  [hidden] { display: none !important; }
-  @media (max-width: 600px) {
-    main { padding-top: 24px; }
-    button.go { padding: 0 18px; }
-    input[type=search] { font-size: 18px; padding: 14px; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .parsed .seg { animation: rise .35s ease-out both; animation-delay: calc(var(--i) * 45ms); }
-    @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-  }
-</style>
-<link rel="stylesheet" href="/static/navigation.css">
-</head>
-<body>
-<main>
-<nav class="workflow-nav" aria-label="Application">
-  <a href="/demo" aria-current="page">Query testing</a>
-  <a href="/workbooks">Create workbook</a>
-  <a href="/attributes">Review attributes</a>
-  <a href="/reviews">Review AI annotations</a>
-  <a href="/training">Train extractor</a>
-</nav>
-  <header>
-    <h1>Query attribute extractor</h1>
-    <div class="engine" id="engine">Checking extractor…</div>
-  </header>
-  <p class="intro">Type a product search the way a customer would. The extractor reads the query and returns each attribute it finds, the normalized value, and which findings need review. Evidence scores are not probabilities.</p>
-
-  <form id="search" autocomplete="off">
-    <input type="search" id="q" name="q" placeholder="e.g. large nitrile glove 15 gauge" aria-label="Search query" maxlength="512" autofocus>
-    <button class="go" type="submit" id="go">Extract</button>
-  </form>
-  <div class="examples" id="examples">Try:</div>
-
-  <div class="message" id="message" role="status" aria-live="polite"></div>
-
-  <section id="results" hidden>
-    <div class="parsed" id="parsed" aria-label="Query with extracted attributes marked"></div>
-    <p class="engine family-line" id="family"></p>
-
-    <h2>Attributes found</h2>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Query text</th><th>Product</th><th>Attribute</th><th>Value</th><th>Evidence score</th><th>Status</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
-    <p class="unmatched" id="unmatched" hidden></p>
-
-    <div class="json">
-      <div class="json-head">
-        <h2>JSON output</h2>
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="true" data-view="summary">Attributes</button>
-          <button type="button" role="tab" aria-selected="false" data-view="full">Full response</button>
-        </div>
-        <button type="button" class="copy" id="copy">Copy JSON</button>
-      </div>
-      <pre id="json"></pre>
-    </div>
-  </section>
-</main>
-
-<script>
 (function () {
   // Queries the example buttons fill in. Edit this list before the demo.
   var EXAMPLES = [
@@ -257,12 +64,18 @@
   });
 
   // ---- engine status (also warms the extractor up, so the first search is fast) ----
-  fetch("/api/extract/health").then(function (r) { return r.json(); }).then(function (h) {
+  function checkEngine() {
+    return fetch("/api/extract/health").then(function (r) { return r.json(); }).then(function (h) {
     if (h.status !== "ok") throw new Error(h.error || "unavailable");
     $("engine").innerHTML = "";
     $("engine").append("Engine: ", el("b", "", h.backend === "hybrid" ? "Hybrid extractor" : "Category-first model"), " · " + h.categories.length + " categories");
-  }).catch(function () {
-    $("engine").textContent = "Extractor not reachable";
+    }).catch(function () {
+      $("engine").textContent = "Extractor not reachable";
+    });
+  }
+  checkEngine();
+  document.addEventListener("tabshown", function (event) {
+    if (event.detail.tab === "demo") checkEngine();
   });
 
   // ---- search ----
@@ -494,7 +307,7 @@
       setTimeout(function () { $("copy").textContent = "Copy JSON"; }, 1500);
     });
   });
+
+  var remembered = $("q").value.trim();
+  if (remembered) run(remembered);
 })();
-</script>
-</body>
-</html>

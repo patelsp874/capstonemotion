@@ -25,8 +25,7 @@ def main():
     except RuntimeUnavailable as exc:
         parser.exit(1, f"{exc}\n")
     print("Categories: " + ", ".join(health["categories"]))
-    print(f"Management pages: http://127.0.0.1:{args.port}/workbooks")
-    print(f"Query demo: http://127.0.0.1:{args.port}/demo")
+    print(f"Open: http://127.0.0.1:{args.port}/demo")
     app.run(host="127.0.0.1", port=args.port, debug=False)
 
 

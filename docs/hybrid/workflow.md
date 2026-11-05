@@ -22,6 +22,22 @@ Reviewed span/value pairs build **category- and attribute-scoped lookups** from 
 
 Query groups are reserved before fitting either model weights or reviewed lookups. Known parent training hashes cannot become reserves, and previous reserve hashes remain locked across category updates. Inherited checkpoints or historical search-log artifacts with unknown query membership keep evaluation unavailable even when the current split is disjoint.
 
+## One page, saved work
+
+**Query testing**, **Create workbook**, **Review attributes**, **Review AI annotations** and **Train extractor** are tabs on one page. `/demo`, `/workbooks`, `/attributes`, `/reviews` and `/training` each open it on that tab, and the back button moves between tabs. Switching tabs does not reload the page, so forms, chosen files, results, scroll position and running requests stay as they were.
+
+Work also survives a reload or a closed browser:
+
+| Work | Where it is kept | How it ends |
+|---|---|---|
+| Attribute decisions, split rules, reviewer name and rebuild batch | `attribute_draft` in the workflow store, one per category | **Approve** or **Discard saved draft** |
+| Unsaved edits on a review card | `review_draft` in the workflow store, one per batch | Saving a decision or **Discard unsaved edits** |
+| Selected categories, last search, reviewer names, column names | This browser's local storage | Overwritten by the next value |
+
+Drafts save 0.4 seconds after a change, and again when you switch tabs or leave. A draft never counts as a decision: it cannot train a model or enter an export, and the attribute review confirmation box is never restored, so approving always needs a fresh confirmation. A draft is ignored if the catalogue has changed or another decision has been saved to that batch since.
+
+Not kept after a reload: chosen files, which browsers do not allow, the checked boxes on **Train extractor**, and the validation result.
+
 ## Sharing reviews between laptops
 
 Each person reviews their own category on their own laptop, then the team trains one model from all of the reviews. Weights are not merged.
