@@ -22,6 +22,10 @@ The weights are too large for git, so they live in a private Cloudflare R2 bucke
 2. Upload it: `npx wrangler@4 r2 object put attributeextractor-weights/<family>-ner.zip --file <family>-ner.zip --remote`.
 3. Put its SHA-256 in `app/weights.json` and commit that.
 
+Wrangler uploads files up to 315 MB, and `gloves-ner.zip` is already 294 MB. For a larger archive, upload it with rclone or the AWS CLI pointed at the R2 endpoint in `app/weights.json`.
+
+R2 has no spending cap. Usage is far inside the free tier, but set a budget alert of $1 under **Manage Account → Billing** so any charge is noticed.
+
 The `cross-platform` GitHub job runs the tests and launchers on Windows and Mac. To also test the weights download and `legacy_tests` there, add the read-only key as the repository secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
 The launcher only downloads weights that are missing, so anyone who already has older weights must delete `derived/<family>/ner` to get the new ones.

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import getpass
 import hashlib
 import hmac
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -112,10 +113,21 @@ def file_digest(path):
     return digest.hexdigest()
 
 
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
 def key_problem(status):
     if status in (401, 403):
-        return ("Cloudflare refused the key (error %d). Check it with a teammate, then fix or delete %s and start again." % (status, ENV_FILE))
+        return ("Cloudflare refused the key (error %d). Check that this computer's date and time are set automatically, "
+                "then check the key with a teammate and fix or delete %s." % (status, ENV_FILE))
     return "Cloudflare returned error %d. Try again in a few minutes." % status
+
+
+def connection_problem(error):
+    if isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError):
+        return ("The secure connection could not be checked because this Python has no certificate list. "
+                "Start the app with the launcher, which uses its own, or on a Mac run Install Certificates in the Python folder.")
+    return ("The download keeps failing (%s). Check your internet and start again. It will continue where it stopped." % error)
 
 
 def fetch_chunks(url, keys, region, partial, opener=urlopen, announce=print):
@@ -149,10 +161,15 @@ def download(manifest, entry, keys, folder=DOWNLOADS, opener=urlopen, announce=p
         except HTTPError as error:
             if error.code == 416:
                 break
-            raise CannotFetch(key_problem(error.code))
-        except (URLError, OSError) as error:
+            if error.code not in RETRY_STATUSES or attempt == ATTEMPTS:
+                raise CannotFetch(key_problem(error.code))
+            announce("  Cloudflare is busy (error %d). Retrying (%d of %d)..." % (error.code, attempt, ATTEMPTS - 1), flush=True)
+            pause(min(30, 2 ** attempt))
+        except (URLError, OSError, HTTPException) as error:
+            if isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError):
+                raise CannotFetch(connection_problem(error))
             if attempt == ATTEMPTS:
-                raise CannotFetch("The download keeps failing (%s). Check your internet and start again. It will continue where it stopped." % error)
+                raise CannotFetch(connection_problem(error))
             announce("  Connection dropped. Retrying (%d of %d)..." % (attempt, ATTEMPTS - 1), flush=True)
             pause(min(30, 2 ** attempt))
     if file_digest(partial) != entry["sha256"]:

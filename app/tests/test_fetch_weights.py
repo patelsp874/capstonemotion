@@ -1,11 +1,13 @@
 from datetime import datetime, timezone
 from email.message import Message
 import hashlib
+from http.client import IncompleteRead
 import importlib.util
 import io
 import json
 from pathlib import Path
 import subprocess
+import ssl
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -165,3 +167,44 @@ def test_only_missing_families_are_fetched(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "install", lambda entry, archive: installed.append(archive))
     fetch.fetch_missing()
     assert installed == ["bearings"]
+
+
+def test_a_connection_cut_mid_file_is_retried(tmp_path):
+    calls = []
+
+    def opener(request, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise IncompleteRead(b"part")
+        return Response(CONTENT)
+    assert fetch.download(MANIFEST, ENTRY, KEYS, tmp_path, opener, quiet, pause=quiet).read_bytes() == CONTENT
+
+
+def test_a_busy_server_is_retried_but_a_refused_key_is_not(tmp_path):
+    calls = []
+
+    def busy_then_fine(request, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise HTTPError(request.full_url, 503, "busy", Message(), None)
+        return Response(CONTENT)
+    assert fetch.download(MANIFEST, ENTRY, KEYS, tmp_path, busy_then_fine, quiet, pause=quiet).read_bytes() == CONTENT
+    assert len(calls) == 2
+
+
+def test_a_refused_key_mentions_the_clock(tmp_path):
+    def refused(request, **kwargs):
+        raise HTTPError(request.full_url, 403, "no", Message(), None)
+    with pytest.raises(fetch.CannotFetch, match="date and time"):
+        fetch.download(MANIFEST, ENTRY, KEYS, tmp_path, refused, quiet, pause=quiet)
+
+
+def test_missing_certificates_are_named_not_retried(tmp_path):
+    calls = []
+
+    def untrusted(request, **kwargs):
+        calls.append(1)
+        raise URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+    with pytest.raises(fetch.CannotFetch, match="certificate list"):
+        fetch.download(MANIFEST, ENTRY, KEYS, tmp_path, untrusted, quiet, pause=quiet)
+    assert len(calls) == 1
