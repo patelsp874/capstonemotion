@@ -1,6 +1,7 @@
 """The portable serving snapshot excludes raw data and supports non-root mounts."""
 import hashlib
 import json
+import os
 import stat
 
 import pytest
@@ -34,8 +35,9 @@ def test_preparation_copies_only_minimum_artifacts_and_refuses_overwrite(tmp_pat
     assert files == {*(f"model/{name}" for name in RUNTIME_FILES),
                      "dictionaries/01.json", "runtime.json", "artifact-inventory.json"}
     assert report["artifact_bytes"] == sum(item["bytes"] for item in report["files"])
-    assert stat.S_IMODE(output.stat().st_mode) == 0o755
-    assert all(stat.S_IMODE(path.stat().st_mode) == 0o644 for path in output.rglob('*') if path.is_file())
+    if os.name != "nt":
+        assert stat.S_IMODE(output.stat().st_mode) == 0o755
+        assert all(stat.S_IMODE(path.stat().st_mode) == 0o644 for path in output.rglob('*') if path.is_file())
     with pytest.raises(ValueError, match="overwrite"):
         prepare(source, output)
 
