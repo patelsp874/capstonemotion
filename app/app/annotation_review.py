@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from copy import deepcopy
-import hashlib
-import json
 import time
 
 from openpyxl import load_workbook
@@ -15,14 +13,11 @@ from query_pipeline.workbooks import (ACTIONS, REQUESTS, ROLES, TOKEN, clean, hu
 from .workflow_store import identifier, public_file
 
 QUERY_FIELDS = ('query_id', 'query')
-ORIGINAL_QUERY_FIELDS = QUERY_FIELDS + ('category_check', 'use_for_training', 'annotation_complete', 'annotator', 'review_notes')
 SPAN_FIELDS = ('query_id', 'query', 'token_index', 'token_text', 'action', 'role', 'attribute',
                'normalized_value', 'request_type', 'start_char', 'end_char', 'custom_start_char', 'custom_end_char')
 SOURCE_FIELDS = ('query_id', 'query', 'token_index', 'token_text', 'start_char', 'end_char')
 LABEL_FIELDS = ('role', 'attribute', 'normalized_value', 'request_type', 'custom_start_char', 'custom_end_char')
 STATUSES = {'approved', 'empty', 'unsure', 'skipped'}
-PHRASE_STATUSES = {'approved', 'rejected', 'pending'}
-PHRASE_FIELDS = ('role', 'attribute', 'normalized_value', 'request_type')
 
 
 def dictionary_info(path):
@@ -101,14 +96,14 @@ def validate_source_values(labels, values):
             raise ValueError(f"{label['attribute']}: normalized value conflicts with dictionary value {approved!r} for this text")
 
 
-def read_book(path, query_fields=QUERY_FIELDS):
+def read_book(path):
     book = load_workbook(path, read_only=True, data_only=True)
     try:
         category = workbook_category(book)
         if 'Queries' not in book or 'Spans' not in book:
             raise ValueError('Workbook needs Queries and Spans sheets')
         queries = {}
-        for _, row in sheet_records(book['Queries'], query_fields):
+        for _, row in sheet_records(book['Queries'], QUERY_FIELDS):
             qid = clean(row['query_id'])
             if not qid or qid in queries or not isinstance(row['query'], str) or not row['query'].strip():
                 raise ValueError('Queries: invalid or duplicate query')
@@ -136,12 +131,12 @@ def import_batch(storage, connection, category, approval, generation, file):
     dictionary = storage.get(connection, 'file', approval['dictionary_id'])
     dictionary_path = storage.path(dictionary)
     source = storage.get(connection, 'file', generation['file_id'])
-    source_category, source_queries, source_spans, products, catalog_values = read_book(storage.path(source), ORIGINAL_QUERY_FIELDS)
+    source_category, source_queries, source_spans, products, catalog_values = read_book(storage.path(source))
     imported_category, queries, spans, _, _ = read_book(storage.path(file))
     if imported_category.casefold() != category['name'].casefold() or source_category.casefold() != category['name'].casefold():
         raise ValueError('Workbook category does not match the selected category')
     if set(queries) != set(source_queries):
-        raise ValueError('The AI workbook has different query IDs from the original workbook')
+        raise ValueError('Workbook query IDs changed from the selected generated workbook')
     aliases, values = load_dictionary(dictionary_path)
     cards = []
     for qid, source_query in source_queries.items():
@@ -236,103 +231,24 @@ def batch_public(storage, connection, batch, approval=None):
     if not current:
         raise ValueError('Approve an attribute dictionary first')
     dictionary = storage.path(storage.get(connection, 'file', current['dictionary_id']))
-    aliases, values, attributes, allowed = dictionary_info(dictionary)
-    phrases = phrase_list(batch, aliases, values) if batch['approval_id'] == current['id'] else []
-    return {**batch, **summary(batch), 'attributes': attributes, 'allowed_values': allowed, 'phrases': phrases,
+    _, _, attributes, allowed = dictionary_info(dictionary)
+    return {**batch, **summary(batch), 'attributes': attributes, 'allowed_values': allowed,
             'roles': sorted(ROLES), 'requests': sorted(REQUESTS),
             'stale': batch['approval_id'] != current['id'],
             'original_workbook': public_file(storage.get(connection, 'file', batch['original_file_id']))}
 
 
-def checked_reviewer(batch, payload):
+def save_decision(storage, connection, batch, approval, qid, payload):
+    dictionary = assert_current(storage, connection, batch, approval)
     revision = payload.get('revision')
     if isinstance(revision, bool) or not isinstance(revision, int) or revision != batch['revision']:
         raise ValueError('Review changed in another tab; reload before saving')
-    reviewer = payload.get('reviewed_by')
-    if not isinstance(reviewer, str) or not 2 <= len(reviewer.strip()) <= 100 or not human_reviewer(reviewer):
-        raise ValueError('Enter the named human reviewer making this decision')
-    return reviewer.strip()
-
-
-def card_phrases(card, aliases, values):
-    phrases = []
-    for label in card['ai_labels']:
-        canonical = normalize_metadata(label, aliases, values)
-        text = card['query'][label['start']:label['end']]
-        key = [value_key(text)] + [canonical.get(field) for field in PHRASE_FIELDS]
-        phrases.append({'id': hashlib.sha256(json.dumps(key).encode('utf-8')).hexdigest()[:16], 'text': text,
-                        **{field: canonical.get(field) for field in PHRASE_FIELDS},
-                        'label': {**{field: canonical.get(field) for field in PHRASE_FIELDS},
-                                  'start': label['start'], 'end': label['end']}})
-    return phrases
-
-
-def dictionary_ready(card):
-    return bool(card['ai_labels']) and not card['suggestion_error'] and not any(
-        clean(row.get('action')).upper() in {'', 'UNSURE'} for row in card['ai_rows'])
-
-
-def phrase_list(batch, aliases, values):
-    decisions = batch.get('phrases', {})
-    entries = {}
-    for card in batch['cards']:
-        for phrase in {phrase['id']: phrase for phrase in card_phrases(card, aliases, values)}.values():
-            entry = entries.setdefault(phrase['id'], {key: phrase[key] for key in ('id', 'text', *PHRASE_FIELDS)}
-                                       | {'queries': 0, 'examples': [], 'status': decisions.get(phrase['id'], {}).get('status', 'pending')})
-            entry['queries'] += 1
-            if len(entry['examples']) < 3:
-                entry['examples'].append(card['query'])
-    return sorted(entries.values(), key=lambda entry: (-entry['queries'], entry['text'].casefold()))
-
-
-def save_phrases(storage, connection, batch, approval, payload):
-    dictionary = assert_current(storage, connection, batch, approval)
-    reviewer = checked_reviewer(batch, payload)
-    aliases, values = load_dictionary(dictionary)
-    known = {entry['id'] for entry in phrase_list(batch, aliases, values)}
-    changes = payload.get('phrases')
-    if not isinstance(changes, list) or not changes:
-        raise ValueError('Choose at least one dictionary entry')
-    now = time.time()
-    decisions = batch.setdefault('phrases', {})
-    for change in changes:
-        if not isinstance(change, dict) or change.get('id') not in known or change.get('status') not in PHRASE_STATUSES:
-            raise ValueError('Unknown dictionary entry or decision')
-        if change['status'] == 'pending':
-            decisions.pop(change['id'], None)
-        else:
-            decisions[change['id']] = {'status': change['status'], 'reviewed_by': reviewer, 'reviewed_at': now}
-    revision = batch['revision'] + 1
-    applied = {'approved': 0, 'reverted': 0}
-    for card in batch['cards']:
-        phrases = card_phrases(card, aliases, values)
-        covered = dictionary_ready(card) and all(decisions.get(phrase['id'], {}).get('status') == 'approved' for phrase in phrases)
-        decision = card['decision']
-        if decision is None and covered:
-            try:
-                _, validated = serialize_labels(card['query'], [phrase['label'] for phrase in phrases], dictionary)
-            except ValueError:
-                continue
-            card['decision'] = {'status': 'approved', 'labels': validated, 'reviewed_by': reviewer, 'reviewed_at': now,
-                                'revision': revision, 'source': 'dictionary'}
-            card['history'].append(deepcopy(card['decision']))
-            applied['approved'] += 1
-        elif decision and decision.get('source') == 'dictionary' and not covered:
-            card['decision'] = None
-            card['history'].append({'status': 'pending', 'labels': [], 'reviewed_by': reviewer, 'reviewed_at': now,
-                                    'revision': revision, 'source': 'dictionary'})
-            applied['reverted'] += 1
-    batch['revision'] = revision
-    storage.put(connection, 'review_batch', batch)
-    return applied
-
-
-def save_decision(storage, connection, batch, approval, qid, payload):
-    dictionary = assert_current(storage, connection, batch, approval)
-    reviewer = checked_reviewer(batch, payload)
     status = payload.get('status')
     if not isinstance(status, str) or status not in STATUSES:
         raise ValueError('Choose approved, empty, unsure or skipped')
+    reviewer = payload.get('reviewed_by')
+    if not isinstance(reviewer, str) or not 2 <= len(reviewer.strip()) <= 100 or not human_reviewer(reviewer):
+        raise ValueError('Enter the named human reviewer making this decision')
     card = next((item for item in batch['cards'] if item['query_id'] == qid), None)
     if card is None:
         raise ValueError('Unknown review query')
@@ -344,7 +260,7 @@ def save_decision(storage, connection, batch, approval, qid, payload):
     if status == 'empty' and labels:
         raise ValueError('No attributes requires an empty label list')
     _, validated = serialize_labels(card['query'], labels, dictionary)
-    decision = {'status': status, 'labels': validated, 'reviewed_by': reviewer,
+    decision = {'status': status, 'labels': validated, 'reviewed_by': reviewer.strip(),
                 'reviewed_at': time.time(), 'revision': batch['revision'] + 1}
     card['decision'] = decision
     card['history'].append(deepcopy(decision))

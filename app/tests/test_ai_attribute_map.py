@@ -57,6 +57,10 @@ def test_the_ai_map_round_trip_saves_a_draft_that_approves(reviewer):  # noqa: F
     assert request.status_code == 200 and "attachment" in request.headers["Content-Disposition"]
     asked = request.json
     assert asked["instructions"] and {field["source"] for field in asked["fields"]} >= {"Color", "Colour", "Material"}
+    assert "fill_percent" in asked["instructions"]
+    fills = [field["fill_percent"] for field in asked["fields"]]
+    assert fills == sorted(fills, reverse=True) and asked["fields"][0]["fill_percent"] == 100.0
+    assert next(field for field in asked["fields"] if field["source"] == "Colour")["fill_percent"] == 66.7
     for field in asked["fields"]:
         field.update(decision="map", attribute="Color" if field["source"].startswith("Colo") else field["suggested_name"])
     response = post(reviewer, path + "/ai-map", data={"map": (BytesIO(json.dumps(asked).encode()), "ai.json")})
@@ -79,3 +83,13 @@ def test_bad_ai_map_uploads_are_refused(reviewer, data, error):  # noqa: F811
     category, _ = draft(reviewer, catalog=CATALOG)
     response = post(reviewer, f"/categories/{category['id']}/ai-map", data=data)
     assert response.status_code == 400 and error in response.json["error"]
+
+
+def test_blank_split_rules_and_unknown_decisions_are_reported():
+    import json as _json
+    content = _json.dumps([{"source": "Size", "decision": "split", "split_rules": [{"value": "", "attribute": ""}]},
+                           {"source": "Color", "decision": "include"}]).encode()
+    result = read_ai_map(profile("Size", "Color"), content, "map.json")
+    fields = {field["source"]: field for field in result["fields"]}
+    assert fields["Size"]["decision"] == "ignore" and fields["Size"]["split_rules"] == []
+    assert "Color" not in fields and result["unclear"] == ["Color (include)"] and result["missing"] == []

@@ -10,5 +10,6 @@ main { max-width:980px; margin:0 auto; padding:40px 24px 80px; }
 @keyframes loading-slide { from { left:-40%; } to { left:100%; } }
 button.busy::after { content:""; display:inline-block; width:.85em; height:.85em; margin-left:8px; vertical-align:-1px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:loading-spin .7s linear infinite; }
 button.busy:disabled { opacity:.75; cursor:wait; }
+button.busy { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 @keyframes loading-spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) { .loading-bar::before { animation-duration:3s; } button.busy::after { animation-duration:2s; } }

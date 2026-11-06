@@ -8,7 +8,7 @@ from app import create_app
 from test_annotation_review import decide, get_batch, imported
 from test_management_workflow import approve, draft, post
 
-TABS = ["demo", "workbooks", "attributes", "reviews", "training"]
+TABS = ["demo", "workbooks", "attributes", "reviews", "training", "files"]
 
 
 class Page(HTMLParser):

@@ -29,6 +29,7 @@ WORKER_STARTUP_SECONDS = 120
 @bp.get("/attributes")
 @bp.get("/training")
 @bp.get("/reviews")
+@bp.get("/files")
 def page():
     return render_template("app.html", page=request.path.strip("/"))
 
@@ -145,8 +146,7 @@ def category_public(storage, connection, category):
                     "map": public_file(files[approval["map_id"]]) if approval.get("map_id") else None}
     return {**category, "attribute_draft": storage.find(connection, "attribute_draft", category["id"]) is not None,
             "catalog": public_file(files[category["catalog_id"]]) if category.get("catalog_id") else None,
-            "approval": approval, "inputs": [public_file(file) for file in files.values()
-                if file["kind"] in {"catalog", "queries", "atc"}],
+            "approval": approval,
             "generated": [{**item, "workbook": public_file(files[item["file_id"]])} for item in category["generated"]],
             "reviewed": [reviewed_public(item) for item in category["reviewed"]]}
 
@@ -196,16 +196,34 @@ def body():
     return payload
 
 
-@bp.post(PREFIX + "/categories")
-def create_category():
-    name = body().get("name")
-    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or re.search(r"[\x00-\x1f]", name):
+def category_name(storage, connection, value, category_id=None):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 80 or re.search(r"[\x00-\x1f]", value):
         raise ValueError("Enter a category name of 1–80 characters")
-    name = name.strip()
+    name = value.strip()
+    if any(item["name"].casefold() == name.casefold() and item["id"] != category_id for item in storage.all(connection, "category")):
+        raise ValueError("That category already exists. Continue it on Review attributes or Review AI annotations")
+    return name
+
+
+@bp.post(PREFIX + "/categories/<category_id>/rename")
+def rename_category(category_id):
+    payload = body()
     storage = store()
     with storage.transaction() as connection:
-        if any(item["name"].casefold() == name.casefold() for item in storage.all(connection, "category")):
-            raise ValueError("That category already exists; select it from the list")
+        category = storage.get(connection, "category", category_id)
+        if category.get("catalog_id"):
+            raise ValueError("A category can only be renamed before its catalogue is uploaded")
+        category["name"] = category_name(storage, connection, payload.get("name"), category_id)
+        storage.put(connection, "category", category)
+    return jsonify(category)
+
+
+@bp.post(PREFIX + "/categories")
+def create_category():
+    payload = body()
+    storage = store()
+    with storage.transaction() as connection:
+        name = category_name(storage, connection, payload.get("name"))
         category = {"id": identifier(), "name": name, "catalog_id": None,
                     "approval": None, "generated": [], "reviewed": []}
         storage.put(connection, "category", category)
@@ -354,7 +372,7 @@ def import_ai_map(category_id):
             "catalog_sha256": profile["catalog_sha256"], "fields": result["fields"],
             "reviewed_by": previous.get("reviewed_by", ""), "generation_id": previous.get("generation_id", ""),
             "saved_at": time.time(), "from_ai_map": upload.filename}})
-    return jsonify(decided=len(result["fields"]), unknown=result["unknown"], missing=result["missing"])
+    return jsonify(decided=len(result["fields"]), unknown=result["unknown"], unclear=result["unclear"], missing=result["missing"])
 
 
 def save_draft(kind, owner_kind, owner_id):
@@ -428,29 +446,19 @@ def register_reviewed(category_id):
     with storage.transaction() as connection:
         category = storage.get(connection, "category", category_id)
         approval = fresh_approval(storage, connection, category)
-        original = request.files.get("original")
+        generations = [item for item in category["generated"] if item["id"] == request.form.get("generation_id")]
+        if len(generations) != 1:
+            raise ValueError("Select the saved generated workbook used for these AI suggestions")
+        generation = generations[0]
+        if generation.get("approval_id") != approval["id"]:
+            raise ValueError("Select a workbook generated with the current approved attribute dictionary")
         uploads = request.files.getlist("workbooks")
         if not uploads:
             raise ValueError("Upload at least one AI-filled XLSX workbook")
-        if original and original.filename:
-            file = storage.upload(connection, original, "workbook", category_id, {".xlsx"})
-            generation = {"id": identifier(), "file_id": file["id"], "kind": "uploaded", "summary": {}, "catalog_id": None,
-                          "queries_id": None, "atc_id": None, "options": {}, "approval_id": approval["id"], "created_at": time.time()}
-        else:
-            generations = [item for item in category["generated"] if item["id"] == request.form.get("generation_id")]
-            if len(generations) != 1:
-                raise ValueError("Select the saved original workbook, or upload the original if it was made outside this app")
-            generation = generations[0]
-            if generation.get("approval_id") != approval["id"]:
-                raise ValueError("Select a workbook generated with the current approved attribute dictionary")
         batches = []
         for upload in uploads:
             file = storage.upload(connection, upload, "ai_suggestions", category_id, {".xlsx"})
             batches.append(summary(import_batch(storage, connection, category, approval, generation, file)))
-        if generation["kind"] == "uploaded":
-            generation["summary"] = {"included_queries": batches[0]["counts"]["total"]}
-            category["generated"].append(generation)
-            storage.put(connection, "category", category)
     return jsonify(batches=batches), 201
 
 
@@ -484,20 +492,6 @@ def review_query(batch_id, query_id):
         save_decision(storage, connection, batch, approval, query_id, payload)
         storage.delete(connection, "review_draft", batch_id)
         return jsonify(batch_public(storage, connection, batch, approval))
-
-
-@bp.post(PREFIX + "/review-batches/<batch_id>/phrases")
-def review_phrases(batch_id):
-    from .annotation_review import batch_public, save_phrases
-    payload = body()
-    storage = store()
-    with storage.transaction() as connection:
-        batch = storage.get(connection, "review_batch", batch_id)
-        category = storage.get(connection, "category", batch["category_id"])
-        approval = fresh_approval(storage, connection, category)
-        applied = save_phrases(storage, connection, batch, approval, payload)
-        storage.delete(connection, "review_draft", batch_id)
-        return jsonify(batch=batch_public(storage, connection, batch, approval), applied=applied)
 
 
 @bp.post(PREFIX + "/review-batches/<batch_id>/export")

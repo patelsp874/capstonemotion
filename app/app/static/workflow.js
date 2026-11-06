@@ -56,6 +56,7 @@
       button.removeAttribute('aria-busy');
       button.textContent = previous;
       updateTrainButton();
+      updateApprove();
     }
   }
   function selectedCategory(select) { return state.categories.find(item => item.id === $(select).value); }
@@ -126,117 +127,168 @@
     fillSelect($(select), state.categories, 'Choose a category', preferred === undefined ? ($(select).value || queryCategory || remembered('capstone-' + select)) : preferred);
     remember('capstone-' + select, $(select).value);
   }
-  function inputKind(input, kind) {
-    const aliases = {catalog: ['catalog', 'catalogue'], queries: ['queries', 'query'], atc: ['atc', 'atc_pairs']};
-    return (aliases[kind] || [kind]).includes(input.kind);
-  }
-  function savedInputOptions(category, keepChoices) {
-    const inputs = category ? (category.inputs || []) : [];
-    ['catalog', 'queries', 'atc'].forEach(kind => {
-      const items = inputs.filter(item => inputKind(item, kind));
-      if (kind === 'catalog' && category && category.catalog && !items.some(item => item.id === category.catalog.id)) items.push(category.catalog);
-      fillSelect($(kind + '-reuse'), items, kind === 'atc' ? 'No add-to-cart pairs' : 'Choose saved ' + (kind === 'catalog' ? 'catalogue' : 'queries'), keepChoices ? undefined : (kind === 'catalog' && category && category.catalog ? category.catalog.id : ''));
-    });
-  }
-  function hasFreshMap(category) { return !!(category && category.approval && category.approval.fresh && category.approval.map); }
-  function syncWorkbooks() {
-    const before = $('workbook-category').value;
-    renderCategorySelect('workbook-category');
-    if ($('workbook-category').value !== before) return workbookCategoryChanged();
-    const category = selectedCategory('workbook-category');
-    savedInputOptions(category, true);
-    $('approved-option').disabled = !hasFreshMap(category);
-    if ($('approved-option').disabled) $('generation-kind').value = 'false';
-    generateLabel();
-    renderGenerationHistory(category);
-  }
-  function generateLabel() {
-    $('generate-button').textContent = $('generation-kind').value === 'true' ? 'Create workbook for AI review' : 'Continue to attribute matching';
-  }
   async function matchAttributes(categoryId) {
     window.showTab('/attributes');
     renderCategorySelect('attribute-category', categoryId);
     await loadProfile();
     if (profile && profile.category_id === categoryId) {
-      feedback('Step 2 of 3 · Match attributes. Download the fields for the AI, upload the map it returns, check it, then approve to get the workbook for AI review.');
-      $('ai-map-download').scrollIntoView({block:'center'});
+      feedback('Step 2 of 4 · Match attributes. Download the fields for the AI, upload the map it returns, check it, then approve to get the workbook for AI review.');
+      window.scrollTo(0, 0);
     }
   }
-  function workbookCategoryChanged() {
-    const category = selectedCategory('workbook-category');
-    $('generation-fields').disabled = !category;
-    $('generation-result').hidden = true;
-    remember('capstone-workbook-category', $('workbook-category').value);
-    savedInputOptions(category, false);
-    ['catalog', 'queries', 'atc'].forEach(kind => { $(kind + '-file').value = ''; });
-    const fresh = hasFreshMap(category);
-    $('approved-option').disabled = !fresh;
-    $('generation-kind').value = fresh ? 'true' : 'false';
-    generateLabel();
-    $('category-info').textContent = !category ? 'Select or create a category to begin.' : fresh ? 'This catalogue already has an approved attribute map, so you can download the workbook straight away.' : 'Add the catalogue and queries, then match attributes with AI before downloading the workbook.';
-    renderGenerationHistory(category);
+  const PENDING = 'capstone-pending-category';
+  function dialogError(id, message) { $(id).textContent = message || ''; $(id).hidden = !message; }
+  function openInputs(category) {
+    $('inputs-category').textContent = category.name;
+    $('generate-form').reset(); dialogError('inputs-dialog-error'); $('query-field-wrap').hidden = true;
+    $('generate-form').dataset.categoryId = category.id;
+    $('inputs-back').hidden = !!category.catalog_id;
+    $('inputs-replace').hidden = !category.catalog_id;
+    $('inputs-dialog').showModal();
   }
-  function renderGenerationHistory(category) {
-    const target = $('generation-history'); target.replaceChildren();
-    const generated = category ? (category.generated || []) : [];
-    const ready = generated.filter(generation => generation.kind !== 'draft');
-    const drafts = generated.filter(generation => generation.kind === 'draft');
-    if (!ready.length) target.append(node('p', 'empty', drafts.length ? 'No workbook for AI review yet. Approve the attribute map on Review attributes to create one.' : 'No workbooks generated for this category yet.'));
-    const panelFor = generation => {
-      const panel = node('article', 'panel');
-      const file = generation.workbook || generation;
-      panel.append(node('h3', '', file.name || 'Workbook'), node('span', 'badge ' + generation.kind, {approved: 'For AI review', uploaded: 'Uploaded original'}[generation.kind] || 'Draft · for attribute matching only'));
-      summaryTable(panel, generation.summary);
-      downloads(panel, [[file, generation.kind === 'draft' ? 'Download draft' : 'Download workbook for AI review']]);
-      return panel;
-    };
-    ready.slice().reverse().forEach(generation => target.append(panelFor(generation)));
-    if (drafts.length) {
-      const details = node('details'); details.append(node('summary', '', 'Drafts used for attribute matching (' + drafts.length + ')'));
-      drafts.slice().reverse().forEach(generation => details.append(panelFor(generation)));
-      target.append(details);
-    }
+  function openCategory(category) {
+    $('category-form').reset(); dialogError('category-dialog-error');
+    $('category-form').dataset.categoryId = category ? category.id : '';
+    if (category) $('category-name').value = category.name;
+    $('category-dialog').showModal();
+  }
+  function startCategory() {
+    const pending = state.categories.find(item => item.id === remembered(PENDING) && !item.catalog_id);
+    if (pending) return openInputs(pending);
+    openCategory(null);
+  }
+  async function dialogStep(button, label, errorId, action) {
+    const dialog = button.closest('dialog'), buttons = Array.from(dialog.querySelectorAll('button'));
+    const previous = button.textContent;
+    dialog.dataset.busy = '1'; buttons.forEach(item => { item.disabled = true; });
+    button.textContent = label; dialogError(errorId);
+    try { await action(); }
+    catch (error) { dialogError(errorId, error.message); if (/query text field|query column/i.test(error.message)) { $('query-field-wrap').hidden = false; $('query-field').focus(); } }
+    finally { delete dialog.dataset.busy; buttons.forEach(item => { item.disabled = false; }); button.textContent = previous; }
   }
   function initWorkbooks() {
-    renderCategorySelect('workbook-category'); workbookCategoryChanged();
-    $('workbook-category').addEventListener('change', workbookCategoryChanged);
-    $('generation-kind').addEventListener('change', generateLabel);
+    $('start-category').addEventListener('click', startCategory);
+    document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => {
+      const dialog = button.closest('dialog');
+      if (dialog === $('inputs-dialog')) remember(PENDING, '');
+      dialog.close();
+    }));
+    document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('cancel', event => {
+      if (dialog.dataset.busy) event.preventDefault();
+      else if (dialog === $('inputs-dialog')) remember(PENDING, '');
+    }));
+    $('inputs-back').addEventListener('click', () => {
+      const category = state.categories.find(item => item.id === $('generate-form').dataset.categoryId);
+      $('inputs-dialog').close(); openCategory(category);
+    });
+    $('back-to-inputs').addEventListener('click', async () => {
+      if (!profile) return;
+      await saveDraft();
+      const category = state.categories.find(item => item.id === profile.category_id);
+      if (category) openInputs(category);
+    });
     $('category-form').addEventListener('submit', event => {
       event.preventDefault();
       const name = $('category-name').value.trim();
       if (!name) return;
-      busy(event.submitter, 'Creating category…', async () => {
-        const response = await request('/categories', {name});
-        const category = response.category || response;
-        await loadState(true);
-        renderCategorySelect('workbook-category', category.id);
-        workbookCategoryChanged();
-        $('category-name').value = '';
-        feedback('Category created. Add its catalogue and queries below.', 'success');
+      const editing = state.categories.find(item => item.id === $('category-form').dataset.categoryId);
+      dialogStep($('category-next'), editing ? 'Saving…' : 'Creating…', 'category-dialog-error', async () => {
+        let category = editing;
+        if (editing && editing.name !== name) {
+          await request('/categories/' + encodeURIComponent(editing.id) + '/rename', {name});
+          await loadState(true);
+          category = state.categories.find(item => item.id === editing.id);
+        }
+        if (!category) category = state.categories.find(item => item.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (category && category.catalog_id && !editing) throw new Error('“' + category.name + '” already exists. Continue it on Review attributes or Review AI annotations.');
+        if (!category) {
+          const response = await request('/categories', {name});
+          await loadState(true);
+          category = state.categories.find(item => item.id === (response.category || response).id);
+        }
+        remember(PENDING, category.id);
+        $('category-dialog').close();
+        openInputs(category);
       });
     });
     $('generate-form').addEventListener('submit', event => {
       event.preventDefault();
-      const category = selectedCategory('workbook-category');
-      if (!category) return feedback('Choose a category first.', 'error');
+      const categoryId = event.target.dataset.categoryId;
       const data = new FormData(event.target);
-      ['catalog', 'queries', 'atc'].forEach(kind => {
-        const file = $(kind + '-file').files[0];
-        if (file) data.delete(kind + '_id');
-        else data.delete(kind);
-      });
-      if (!data.get('catalog') && !data.get('catalog_id')) return feedback('Upload or select a catalogue.', 'error');
-      if (!data.get('queries') && !data.get('queries_id')) return feedback('Upload or select a query input.', 'error');
-      const approvedNames = $('generation-kind').value === 'true';
-      busy($('generate-button'), approvedNames ? 'Creating the workbook…' : 'Saving the catalogue and queries…', async () => {
-        const result = await request('/categories/' + encodeURIComponent(category.id) + '/generate', data);
+      if (!$('atc-file').files.length) data.delete('atc');
+      if (!$('query-field').value.trim()) data.delete('query_field');
+      dialogStep($('generate-button'), 'Reading the catalogue and queries…', 'inputs-dialog-error', async () => {
+        await request('/categories/' + encodeURIComponent(categoryId) + '/generate', data);
+        remember(PENDING, '');
         await loadState(true);
-        renderCategorySelect('workbook-category', category.id); workbookCategoryChanged();
-        if (approvedNames) {
-          renderGeneration($('generation-result'), result, 'Workbook ready for AI review');
-          feedback('Workbook created. Download it below and give it to your AI.', 'success');
-        } else matchAttributes(category.id);
+        $('inputs-dialog').close();
+        await matchAttributes(categoryId);
       });
+    });
+  }
+  function filePanel(generation) {
+    const panel = node('article', 'file-row');
+    const file = generation.workbook || generation;
+    const title = node('div', 'job-title');
+    title.append(node('strong', '', file.name || 'Workbook'), node('span', 'badge ' + generation.kind, generation.kind === 'approved' ? 'For AI review' : 'Draft · attribute matching only'));
+    panel.append(title);
+    if (generation.created_at) panel.append(node('p', 'hint', new Date(generation.created_at * 1000).toLocaleString() + (generation.summary && generation.summary.included_queries ? ' · ' + generation.summary.included_queries + ' queries' : '')));
+    downloads(panel, [[file, generation.kind === 'draft' ? 'Download draft' : 'Download workbook for AI review']]);
+    return panel;
+  }
+  async function renderFiles() {
+    const target = $('saved-files');
+    const batches = (await request('/review-batches')).batches;
+    target.replaceChildren();
+    if (!state.categories.length) { target.append(node('p', 'empty', 'Nothing saved yet. Start a category on Create workbook.')); return; }
+    const activity = category => Math.max(0, ...(category.generated || []).map(item => item.created_at || 0), ...batches.filter(batch => batch.category_id === category.id).map(batch => batch.created_at || 0));
+    state.categories.slice().sort((a, b) => activity(b) - activity(a)).forEach(category => {
+      const panel = node('section', 'panel');
+      panel.append(node('h2', '', category.name));
+      const generated = category.generated || [];
+      const ready = generated.filter(item => item.kind !== 'draft'), drafts = generated.filter(item => item.kind === 'draft');
+      panel.append(node('h3', '', 'Workbooks for AI review'));
+      if (!ready.length) panel.append(node('p', 'hint', drafts.length ? 'None yet. Approve the attribute map on Review attributes to create one.' : 'None yet.'));
+      const newestFirst = ready.slice().reverse();
+      if (newestFirst.length) { const current = filePanel(newestFirst[0]); current.querySelector('.job-title').append(node('span', 'badge approved', 'Current')); panel.append(current); }
+      if (newestFirst.length > 1) {
+        const older = node('details'); older.append(node('summary', '', 'Older workbooks (' + (newestFirst.length - 1) + ')'));
+        newestFirst.slice(1).forEach(item => older.append(filePanel(item)));
+        panel.append(older);
+      }
+      if (drafts.length) {
+        const details = node('details'); details.append(node('summary', '', 'Drafts used for attribute matching (' + drafts.length + ')'));
+        drafts.slice().reverse().forEach(item => details.append(filePanel(item)));
+        panel.append(details);
+      }
+      const queues = batches.filter(batch => batch.category_id === category.id);
+      panel.append(node('h3', '', 'Review queues and team exports'));
+      if (!queues.length) panel.append(node('p', 'hint', 'No AI workbook imported yet.'));
+      queues.forEach(batch => {
+        const row = node('article', 'file-row');
+        const title = node('div', 'job-title');
+        title.append(node('strong', '', 'AI workbook imported ' + new Date(batch.created_at * 1000).toLocaleString()), node('span', 'badge', batch.counts.eligible + ' / ' + batch.counts.total + ' approved'));
+        const result = node('div', 'hint');
+        const exportButton = node('button', '', 'Export for the team'); exportButton.type = 'button'; exportButton.disabled = !batch.counts.eligible;
+        exportButton.addEventListener('click', () => busy(exportButton, 'Exporting…', async () => {
+          const exported = await request('/review-batches/' + encodeURIComponent(batch.id) + '/team-export', {});
+          result.replaceChildren(node('p', '', 'Saved to ' + exported.folder + '. Push that folder, or send the zip.'));
+          downloads(result, [[exported.zip, 'Download zip']]);
+          feedback('Exported ' + exported.batch.counts.eligible + ' approved queries for the team.', 'success');
+        }));
+        const open = node('a', '', 'Open the review queue'); open.href = '/reviews?category=' + encodeURIComponent(category.id);
+        const actions = node('div', 'review-actions'); actions.append(exportButton, open);
+        row.append(title, actions, result);
+        if (!batch.counts.eligible) row.append(node('p', 'hint', 'Approve queries in the review queue before exporting.'));
+        panel.append(row);
+      });
+      const snapshots = (category.reviewed || []).filter(file => file.review_batch_id);
+      if (snapshots.length) {
+        const details = node('details'); details.append(node('summary', '', 'Training snapshots (' + snapshots.length + ')'));
+        snapshots.slice().reverse().forEach(file => { const row = node('article', 'file-row'); row.append(node('strong', '', file.name), node('p', 'hint', (file.eligible_queries || 0) + ' approved of ' + file.total_queries + ' queries')); downloads(row, [[file, 'Download']]); details.append(row); });
+        panel.append(details);
+      }
+      target.append(panel);
     });
   }
   function editorField(label, element) {
@@ -260,10 +312,10 @@
     const panel = node('article', 'field-card');
     panel.append(node('h3', '', field.source));
     const evidence = node('div', 'evidence');
-    const populated = node('p'); populated.append(node('strong', '', String(field.catalog_rows_with_value || 0)), ' populated catalogue rows');
+    const populated = node('p'); populated.append(node('strong', '', (field.fill_percent || 0) + '% filled'), ' · ' + (field.catalog_rows_with_value || 0).toLocaleString() + ' catalogue rows');
     const examples = node('p', '', 'Sample values: ' + ((field.sample_values || []).join(' · ') || 'No populated values'));
     evidence.append(populated, examples); panel.append(evidence);
-    panel.append(node('p', 'hint', 'Suggested name: ' + field.suggested_name + ' · requires your decision'));
+    const status = node('p', 'hint'); panel.append(status);
     if ((field.possible_matches || []).length) {
       const details = node('details'); details.append(node('summary', '', 'Suggested overlaps (' + field.possible_matches.length + ')'));
       const list = node('ul', 'overlaps');
@@ -290,6 +342,8 @@
       }
     }
     function update() {
+      const labels = {keep:'Keep distinct as', map:'Map to', split:'Split by value', ignore:'Ignored'};
+      status.textContent = decision.value ? 'Decided: ' + labels[decision.value] + (['keep', 'map'].includes(decision.value) ? ' “' + canonical.value.trim() + '”' : '') : 'Suggested name: ' + field.suggested_name + ' · needs a decision';
       canonicalWrapper.hidden = !['keep', 'map'].includes(decision.value);
       split.hidden = decision.value !== 'split';
       if (decision.value === 'split' && !rules.childElementCount) addSplitRule(editor);
@@ -300,10 +354,22 @@
     update();
     return editor;
   }
+  let approvedBy = null;
   function updateFieldCount() {
     const count = fieldEditors.filter(editor => editor.decision.value).length;
     $('field-count').textContent = count + ' / ' + fieldEditors.length + ' decisions chosen';
     scheduleMap();
+    updateApprove();
+  }
+  function updateApprove() {
+    const button = $('approve-button');
+    if (!button || button.getAttribute('aria-busy') === 'true') return;
+    const undecided = fieldEditors.filter(editor => !editor.decision.value).length;
+    const reviewer = $('map-reviewer').value.trim().length >= 2, ticked = $('confirm-reviewed').checked;
+    button.classList.toggle('approved-state', !!approvedBy);
+    button.textContent = approvedBy ? 'Approved by ' + approvedBy : 'Approve map and build the workbook';
+    button.disabled = !!approvedBy || !!undecided || !reviewer || !ticked;
+    $('approve-help').textContent = approvedBy ? 'Change anything above to approve again.' : undecided ? 'Decide the remaining ' + undecided + (undecided === 1 ? ' field' : ' fields') + ' to approve. Use the AI’s map or the suggested names.' : !reviewer ? 'Enter your name to approve.' : !ticked ? 'Tick the box to confirm you reviewed the map.' : '';
   }
   let mapFrame = null;
   function scheduleMap() { cancelAnimationFrame(mapFrame); mapFrame = requestAnimationFrame(renderMap); }
@@ -323,8 +389,50 @@
       if (editor.decision.value !== wanted) setDecision(editor, wanted);
     });
   }
-  function mapChanged() { tidyKeeps(); $('confirm-reviewed').checked = false; updateFieldCount(); scheduleDraft(); }
+  let undoStack = [];
+  function snapshot(label) { undoStack.push({label, fields:currentFields()}); if (undoStack.length > 50) undoStack.shift(); updateUndo(); }
+  function updateUndo() {
+    const last = undoStack[undoStack.length - 1];
+    $('undo-map').disabled = !last;
+    $('undo-map').textContent = last ? 'Undo ' + last.label : 'Undo';
+  }
+  function applyFields(fields) {
+    const chosen = new Map(fields.map(field => [field.source, field]));
+    fieldEditors.forEach(editor => {
+      const field = chosen.get(editor.field.source) || {decision:'', attribute:'', split_rules:[]};
+      editor.rules.replaceChildren();
+      editor.decision.value = field.decision || '';
+      if (field.decision === 'split') { editor.fallback.value = field.attribute || ''; (field.split_rules || []).forEach(rule => addSplitRule(editor, rule)); }
+      else editor.canonical.value = field.attribute || editor.field.suggested_name || '';
+      editor.decision.dispatchEvent(new Event('change'));
+    });
+  }
+  function undoMap() {
+    const last = undoStack.pop();
+    if (!last) return;
+    applyFields(last.fields);
+    mapChanged();
+    updateUndo();
+    feedback('Undid ' + last.label + '.');
+  }
+  let toastTimer = null;
+  function toast(text) {
+    const box = $('map-toast');
+    const undo = node('button', '', 'Undo'); undo.type = 'button'; undo.addEventListener('click', () => { box.hidden = true; undoMap(); });
+    box.replaceChildren(node('span', '', text), undo); box.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
+  }
+  function filterMap() {
+    const term = $('map-filter').value.toLocaleLowerCase().trim(), several = $('map-several').checked;
+    $('attribute-map').querySelectorAll('.map-row').forEach(row => {
+      const text = (row.querySelector('.map-name') ? row.querySelector('.map-name').value + ' ' : '') + row.textContent;
+      const multiple = row.querySelectorAll('.map-chip').length > 1 && row.querySelector('.map-name');
+      row.hidden = (!!term && !text.toLocaleLowerCase().includes(term)) || (several && !multiple);
+    });
+  }
+  function mapChanged() { tidyKeeps(); approvedBy = null; $('confirm-reviewed').checked = false; updateFieldCount(); scheduleDraft(); }
   function renameAttribute(from, to) {
+    snapshot('rename to ' + to);
     const old = from.toLocaleLowerCase();
     const same = input => input.value.trim().toLocaleLowerCase() === old;
     fieldEditors.forEach(editor => {
@@ -337,17 +445,32 @@
     });
     const option = node('option'); option.value = to; $('attribute-names').append(option);
     mapChanged();
+    toast('Renamed ' + from + ' to ' + to + '.');
   }
+  let editing = null;
   function editField(editor) {
-    $('field-details').open = true;
-    $('field-search').value = ''; fieldEditors.forEach(item => { item.panel.hidden = false; });
-    editor.panel.scrollIntoView({block:'center'});
+    if (editing) $('field-dialog').close();
+    const marker = document.createComment('field');
+    editor.panel.before(marker); editor.panel.hidden = false;
+    editing = {editor, marker, before:JSON.stringify(currentFields())};
+    $('field-dialog-body').append(editor.panel);
+    $('field-dialog').showModal();
     editor.decision.focus();
+  }
+  function closeFieldEditor() {
+    if (!editing) return;
+    const {editor, marker, before} = editing;
+    editing = null;
+    marker.replaceWith(editor.panel);
+    if (JSON.stringify(currentFields()) !== before) {
+      undoStack.push({label:'edit of ' + editor.field.source, fields:JSON.parse(before)}); updateUndo();
+      mapChanged();
+    }
   }
   function mapChip(editor, label, actions) {
     const chip = node('span', 'map-chip');
     chip.title = (editor.field.sample_values || []).join(' · ') || 'No populated values';
-    chip.append(node('span', '', label));
+    chip.append(node('span', '', label), node('span', 'map-fill', (editor.field.fill_percent || 0) + '%'));
     actions.forEach(([text, action, name]) => {
       const button = node('button', 'link-button', text); button.type = 'button';
       button.setAttribute('aria-label', text + ' ' + name);
@@ -361,8 +484,8 @@
     const groups = new Map(), ignored = [], undecided = [];
     const add = (name, item) => {
       const key = name.toLocaleLowerCase();
-      if (!groups.has(key)) groups.set(key, {name, items:[], rows:0});
-      const group = groups.get(key); group.items.push(item); group.rows += rows(item.editor);
+      if (!groups.has(key)) groups.set(key, {name, items:[], fill:0});
+      const group = groups.get(key); group.items.push(item); group.fill = Math.max(group.fill, item.editor.field.fill_percent || 0);
     };
     fieldEditors.forEach(editor => {
       const decision = editor.decision.value, source = editor.field.source;
@@ -377,6 +500,8 @@
       } else if (editor.canonical.value.trim()) add(editor.canonical.value.trim(), {editor, label:source});
       else undecided.push(editor);
     });
+    const byFill = (a, b) => (b.field.fill_percent || 0) - (a.field.fill_percent || 0);
+    ignored.sort(byFill); undecided.sort(byFill);
     target.replaceChildren();
     $('map-count').textContent = groups.size + ' attributes · ' + ignored.length + ' ignored · ' + undecided.length + ' undecided';
     if (undecided.length) {
@@ -386,15 +511,15 @@
       undecided.forEach(editor => chips.append(mapChip(editor, editor.field.source, [['Edit', () => editField(editor), editor.field.source]])));
       row.append(chips); target.append(row);
     }
-    Array.from(groups.values()).sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name)).forEach(group => {
+    Array.from(groups.values()).sort((a, b) => b.fill - a.fill || a.name.localeCompare(b.name)).forEach(group => {
       const row = node('div', 'map-row');
       const name = node('input', 'map-name'); name.value = group.name; name.maxLength = 80; name.setAttribute('aria-label', 'Attribute name ' + group.name); name.setAttribute('list', 'attribute-names');
       name.addEventListener('change', () => { const to = name.value.trim(); if (to && to !== group.name) renameAttribute(group.name, to); else name.value = group.name; });
-      const heading = node('div', 'map-heading'); heading.append(name, node('span', 'hint', group.items.length + (group.items.length === 1 ? ' field · ' : ' fields · ') + group.rows + ' rows'));
+      const heading = node('div', 'map-heading'); heading.append(name, node('span', 'hint', group.items.length + (group.items.length === 1 ? ' field · ' : ' fields · ') + 'up to ' + group.fill + '% filled'));
       const chips = node('div', 'map-chips');
       group.items.forEach(item => {
         const actions = [['Edit', () => editField(item.editor), item.label]];
-        if (!item.split) actions.push(['Remove', () => { setDecision(item.editor, 'ignore'); mapChanged(); }, item.label]);
+        if (!item.split) actions.push(['Remove', () => { snapshot('remove ' + item.label); setDecision(item.editor, 'ignore'); mapChanged(); toast('Moved ' + item.label + ' to Ignored.'); }, item.label]);
         chips.append(mapChip(item.editor, item.label, actions));
       });
       row.append(heading, chips); target.append(row);
@@ -403,10 +528,11 @@
       const details = node('details', 'map-row'); details.append(node('summary', '', 'Ignored fields (' + ignored.length + ')'));
       const chips = node('div', 'map-chips');
       ignored.forEach(editor => chips.append(mapChip(editor, editor.field.source, [
-        ['Restore', () => { setDecision(editor, 'keep', editor.canonical.value.trim() || editor.field.suggested_name); mapChanged(); }, editor.field.source],
+        ['Restore', () => { snapshot('restore ' + editor.field.source); setDecision(editor, 'keep', editor.canonical.value.trim() || editor.field.suggested_name); mapChanged(); toast('Restored ' + editor.field.source + '.'); }, editor.field.source],
         ['Edit', () => editField(editor), editor.field.source]])));
       details.append(chips); target.append(details);
     }
+    filterMap();
   }
   function renderProfile(value) {
     profile = value;
@@ -415,15 +541,18 @@
     $('confirm-reviewed').checked = false;
     $('field-search').value = '';
     $('profile-heading').textContent = value.catalog_filename || 'Catalogue profile';
-    $('profile-meta').textContent = value.catalog_rows + ' catalogue rows · ' + value.fields.length + ' fields · SHA-256 ' + value.catalog_sha256;
+    $('profile-meta').textContent = value.catalog_rows.toLocaleString() + ' catalogue rows · ' + value.fields.length + ' fields';
+    $('profile-meta').title = 'SHA-256 ' + value.catalog_sha256;
     $('profile-approval').textContent = value.approved ? 'A current approved map is loaded. Review all decisions again before approving changes.' : 'These are unapproved suggestions. Choose a decision for every field and name the human reviewer.';
     const category = selectedCategory('attribute-category');
-    const batches = (category.generated || []).filter(item => item.kind !== 'uploaded' && (!item.catalog_id || (category.catalog && item.catalog_id === category.catalog.id)));
-    fillSelect($('approval-generation'), batches.map((item, index) => ({id:item.id, label:(item.workbook && item.workbook.name ? item.workbook.name : 'Batch ' + (index + 1)) + ' · ' + (item.kind || 'draft')})), 'Choose the batch to rebuild');
+    const batches = (category.generated || []).filter(item => !item.catalog_id || (category.catalog && item.catalog_id === category.catalog.id));
+    fillSelect($('approval-generation'), batches.map((item, index) => ({id:item.id, label:(item.summary && item.summary.query_name ? item.summary.query_name : 'Queries ' + (index + 1)) + ' · ' + new Date(item.created_at * 1000).toLocaleString()})), 'Choose the queries');
+    $('approval-generation-wrap').hidden = batches.length <= 1;
     if (batches.length) $('approval-generation').value = batches[batches.length - 1].id;
     const draft = value.draft;
     if (draft && batches.some(item => item.id === draft.generation_id)) $('approval-generation').value = draft.generation_id;
-    if (draft && draft.reviewed_by) $('map-reviewer').value = draft.reviewed_by;
+    $('map-reviewer').value = (draft && draft.reviewed_by) || $('map-reviewer').value || remembered('capstone-reviewer');
+    approvedBy = null;
     const attributeNames = $('attribute-names'); attributeNames.replaceChildren();
     const names = new Set(value.fields.map(field => field.suggested_name));
     [...(value.approved_fields || []), ...(draft ? draft.fields : [])].forEach(field => { if (field.attribute) names.add(field.attribute); (field.split_rules || []).forEach(rule => names.add(rule.attribute)); });
@@ -470,6 +599,7 @@
     }
   }
   function loadProfile() {
+    undoStack = []; updateUndo();
     const category = selectedCategory('attribute-category');
     if (!category) return feedback('Choose a category with a saved catalogue and query batch.', 'error');
     return busy($('load-profile'), 'Profiling catalogue…', async () => {
@@ -490,11 +620,20 @@
     });
     $('load-profile').addEventListener('click', async () => { await saveDraft(); loadProfile(); });
     $('approval-form').addEventListener('input', event => {
-      if (event.target !== $('field-search') && event.target !== $('confirm-reviewed') && !event.target.closest('#attribute-map')) scheduleDraft();
+      if (event.target === $('map-reviewer')) remember('capstone-reviewer', $('map-reviewer').value.trim());
+      if (![$('field-search'), $('confirm-reviewed'), $('map-filter'), $('map-several')].includes(event.target) && !event.target.closest('#attribute-map')) { approvedBy = null; scheduleDraft(); }
+      updateApprove();
     });
-    $('discard-draft').addEventListener('click', () => {
-      if (!profile || !window.confirm('Discard your saved draft and go back to the suggested fields?')) return;
+    $('approval-form').addEventListener('change', updateApprove);
+    $('map-filter').addEventListener('input', filterMap);
+    $('map-several').addEventListener('change', filterMap);
+    $('field-dialog-done').addEventListener('click', () => $('field-dialog').close());
+    $('field-dialog').addEventListener('close', closeFieldEditor);
+    $('field-dialog-body').addEventListener('input', () => { scheduleDraft(); updateApprove(); });
+    $('discard-draft').addEventListener('click', async () => {
+      if (!profile || !await window.confirmAction('Discard your saved draft and go back to the suggested fields?', 'Discard draft')) return;
       const categoryId = profile.category_id;
+      undoStack = []; updateUndo();
       clearTimeout(draftTimer); draftPending = false;
       busy($('discard-draft'), 'Discarding…', async () => {
         await request(draftPath(categoryId), {draft:null});
@@ -511,27 +650,32 @@
       if (category) window.location.href = apiRoot + '/categories/' + encodeURIComponent(category.id) + '/ai-map-request';
     });
     $('ai-map-upload').addEventListener('click', () => $('ai-map-file').click());
-    $('ai-map-file').addEventListener('change', () => {
+    $('ai-map-file').addEventListener('change', async () => {
       const file = $('ai-map-file').files[0], category = selectedCategory('attribute-category');
       if (!file || !category) return;
-      if (fieldEditors.some(editor => editor.decision.value) && !window.confirm('Replace your current decisions with the AI’s map? Fields the AI left out keep no decision.')) { $('ai-map-file').value = ''; return; }
+      if (fieldEditors.some(editor => editor.decision.value) && !await window.confirmAction('Replace your current decisions with the AI’s map? Fields the AI left out keep no decision. You can undo this.', 'Replace decisions')) { $('ai-map-file').value = ''; return; }
       const data = new FormData(); data.append('map', file);
-      clearTimeout(draftTimer); draftPending = false;
+      const before = currentFields();
+      await saveDraft();
       busy($('ai-map-upload'), 'Reading the AI’s map…', async () => {
         try {
           const result = await request('/categories/' + encodeURIComponent(category.id) + '/ai-map', data);
           renderProfile(await request('/categories/' + encodeURIComponent(category.id) + '/profile'));
+          undoStack.push({label:'the AI’s map', fields:before}); updateUndo();
           const notes = [result.decided + ' fields decided by the AI.'];
           if (result.missing.length) notes.push(result.missing.length + ' left undecided: ' + result.missing.slice(0, 5).join(', ') + (result.missing.length > 5 ? '…' : '') + '.');
+          if (result.unclear.length) notes.push(result.unclear.length + ' had a decision this app doesn’t know, so they are undecided: ' + result.unclear.slice(0, 5).join(', ') + (result.unclear.length > 5 ? '…' : '') + '.');
           if (result.unknown.length) notes.push(result.unknown.length + ' not in this catalogue and skipped: ' + result.unknown.slice(0, 5).join(', ') + (result.unknown.length > 5 ? '…' : '') + '.');
-          feedback(notes.join(' ') + ' Check the map, then approve.', result.missing.length || result.unknown.length ? '' : 'success');
+          feedback(notes.join(' ') + ' Check the map, then approve.', result.missing.length || result.unknown.length || result.unclear.length ? '' : 'success');
           $('attribute-map').scrollIntoView({block:'start'});
         } finally { $('ai-map-file').value = ''; }
       });
     });
+    $('undo-map').addEventListener('click', undoMap);
     $('use-suggestions').addEventListener('click', () => {
       const undecided = fieldEditors.filter(editor => !editor.decision.value);
       if (!undecided.length) return feedback('Every field already has a decision.');
+      snapshot('suggested names');
       undecided.forEach(editor => setDecision(editor, editor.field.decision || 'keep', editor.field.suggested_name));
       mapChanged();
       feedback(undecided.length + ' fields now use their suggested names. Check the map, then approve.');
@@ -557,12 +701,13 @@
         renderCategorySelect('attribute-category', category.id);
         $('discard-draft').hidden = true;
         $('draft-state').textContent = 'Approved. The draft is cleared.';
-        renderGeneration($('approval-result'), result, 'Step 3 of 3 · Workbook ready for AI review');
+        renderGeneration($('approval-result'), result, 'Step 3 of 4 · Workbook ready for AI review');
         const approval = result.approval || {};
         const files = node('details'); files.append(node('summary', '', 'Approved map files'));
         downloads(files, [[approval.dictionary, 'Download approved dictionary'], [approval.map, 'Download approved map']]);
         $('approval-result').append(files);
         $('confirm-reviewed').checked = false;
+        approvedBy = data.reviewed_by;
         $('approval-result').scrollIntoView({block:'start'});
         feedback('Attribute map approved. Download the workbook for AI review below.', 'success');
       });
@@ -739,14 +884,14 @@
   }
   document.addEventListener('tabshown', async event => {
     saveDraft();
-    if (!['workbooks', 'attributes', 'training'].includes(event.detail.tab)) return;
-    try { await loadState(true); }
+    if (!['workbooks', 'attributes', 'training', 'files'].includes(event.detail.tab)) return;
+    try { await loadState(true); if (event.detail.tab === 'files') await renderFiles(); }
     catch (error) { return feedback(error.message, 'error'); }
-    if (event.detail.tab === 'workbooks') syncWorkbooks();
-    else if (event.detail.tab === 'attributes') renderCategorySelect('attribute-category');
+    if (['workbooks', 'files'].includes(event.detail.tab)) return;
+    if (event.detail.tab === 'attributes') renderCategorySelect('attribute-category');
     else { renderActive(); renderTrainingCategories(); renderJobs(); schedulePoll(); }
   });
   window.addEventListener('pagehide', () => saveDraft(true));
   window.addEventListener('beforeunload', event => { if (draftFailed) { event.preventDefault(); event.returnValue = ''; } });
-  loadState().then(() => { initWorkbooks(); initAttributes(); initTraining(); }).catch(error => feedback(error.message, 'error'));
+  loadState().then(() => { initWorkbooks(); initAttributes(); initTraining(); if (document.body.dataset.page === 'files') return renderFiles(); }).catch(error => feedback(error.message, 'error'));
 }());

@@ -54,6 +54,7 @@ def profile_catalog(path, category):
         decision = "map" if normalized.casefold() in first_for_name else "keep"
         first_for_name.setdefault(normalized.casefold(), source)
         fields.append({"source": source, "catalog_rows_with_value": counts[source],
+                       "fill_percent": round(100 * counts[source] / total_rows, 1) if total_rows else 0.0,
                        "sample_values": samples[source], "suggested_name": normalized,
                        "decision": decision, "attribute": normalized,
                        "split_rules": [], "possible_matches": []})
@@ -154,6 +155,10 @@ DECISIONS = {"keep": "keep", "keep distinct": "keep", "distinct": "keep", "map":
              "skip": "ignore", "omit": "ignore"}
 AI_INSTRUCTIONS = (
     "Fill in decision and attribute for every field, then return this file as JSON with the same sources. "
+    "Fields are sorted by fill_percent, the share of catalogue rows that have a value. Coverage matters more than the "
+    "column name: a well-filled field is usually a real product attribute, and a field filled in under 5% of rows is "
+    "usually ignore unless customers clearly search for it. When several fields hold the same attribute, "
+    "for example Voltage and Motor Supply Voltage, map them to one name instead of keeping each column. "
     "decision is keep (its own attribute), map (joins other fields under the same attribute name), "
     "split (split_rules send exact catalogue values to different attributes, and attribute is an optional fallback "
     "for other values) or ignore (not a query attribute). Use short customer-facing attribute names and one spelling "
@@ -163,6 +168,7 @@ AI_INSTRUCTIONS = (
 def ai_map_request(profile):
     return {"instructions": AI_INSTRUCTIONS, "category": profile["category"], "catalog_rows": profile["catalog_rows"],
             "fields": [{"source": field["source"], "catalog_rows_with_value": field["catalog_rows_with_value"],
+                        "fill_percent": field["fill_percent"],
                         "sample_values": field["sample_values"], "suggested_name": field["suggested_name"],
                         "possible_matches": [match["source"] for match in field["possible_matches"]],
                         "decision": "", "attribute": "", "split_rules": []} for field in profile["fields"]]}
@@ -186,8 +192,9 @@ def ai_map_entries(content, filename):
 
 def split_rules(value):
     if isinstance(value, list):
-        return [{"value": str(rule.get("value") or "").strip(), "attribute": str(rule.get("attribute") or "").strip()}
-                for rule in value if isinstance(rule, dict)]
+        rules = [{"value": str(rule.get("value") or "").strip(), "attribute": str(rule.get("attribute") or "").strip()}
+                 for rule in value if isinstance(rule, dict)]
+        return [rule for rule in rules if rule["value"] and rule["attribute"]]
     rules = []
     for part in str(value or "").split(";"):
         exact, separator, attribute = part.partition("=")
@@ -204,7 +211,7 @@ def read_ai_map(profile, content, filename):
         raise ValueError(f"Could not read the AI map ({problem}). Upload the JSON file or a CSV with source, decision and attribute columns")
     fields = {field["source"]: field for field in profile["fields"]}
     folded = {source.casefold(): source for source in fields}
-    chosen, unknown, spelling = {}, [], {}
+    chosen, unknown, unclear, spelling = {}, [], [], {}
     for entry in entries:
         if not isinstance(entry, dict):
             continue
@@ -215,7 +222,11 @@ def read_ai_map(profile, content, filename):
                 unknown.append(raw)
             continue
         attribute = str(entry.get("attribute") or "").strip()
-        decision = DECISIONS.get(str(entry.get("decision") or "").strip().casefold()) or ("keep" if attribute else "ignore")
+        written = str(entry.get("decision") or "").strip()
+        decision = DECISIONS.get(written.casefold()) or ("keep" if attribute else None if written else "ignore")
+        if decision is None:
+            unclear.append((source, written))
+            continue
         rules = split_rules(entry.get("split_rules")) if decision == "split" else []
         if decision == "split" and not rules:
             decision = "keep" if attribute else "ignore"
@@ -236,5 +247,7 @@ def read_ai_map(profile, content, filename):
             key = field["attribute"].casefold()
             field["decision"] = "map" if key in kept else "keep"
             kept.add(key)
+    unclear_sources = {source for source, _ in unclear}
     return {"fields": [chosen[source] for source in fields if source in chosen], "unknown": unknown,
-            "missing": [source for source in fields if source not in chosen]}
+            "unclear": [f"{source} ({written})" for source, written in unclear],
+            "missing": [source for source in fields if source not in chosen and source not in unclear_sources]}

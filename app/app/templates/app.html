@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ {'demo': 'Query testing', 'workbooks': 'Create workbook', 'attributes': 'Review attributes', 'reviews': 'Review AI annotations', 'training': 'Train extractor'}[page] }} · Query attribute extractor</title>
+<title>{{ {'demo': 'Query testing', 'workbooks': 'Create workbook', 'attributes': 'Review attributes', 'reviews': 'Review AI annotations', 'training': 'Train extractor', 'files': 'Saved files'}[page] }} · Query attribute extractor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
@@ -24,6 +24,7 @@
   <a href="/attributes"{% if page == 'attributes' %} aria-current="page"{% endif %}>Review attributes</a>
   <a href="/reviews"{% if page == 'reviews' %} aria-current="page"{% endif %}>Review AI annotations</a>
   <a href="/training"{% if page == 'training' %} aria-current="page"{% endif %}>Train extractor</a>
+  <a href="/files"{% if page == 'files' %} aria-current="page"{% endif %}>Saved files</a>
 </nav>
 <div id="feedback-area" class="management"{% if page == 'demo' %} hidden{% endif %}><div id="feedback" class="feedback" role="status" aria-live="polite">Loading saved workflow…</div></div>
 <section class="tab-page query-testing" data-tab="demo" data-title="Query testing"{% if page != 'demo' %} hidden{% endif %}>
@@ -69,47 +70,64 @@
 </section>
 <div class="tab-page management" data-tab="workbooks" data-title="Create workbook"{% if page != 'workbooks' %} hidden{% endif %}>
 <header><h1>Create workbook</h1><span class="engine">Query attribute extractor</span></header>
-<p class="intro">Prepare a blank workbook from a category’s catalogue and search queries. First an AI helps match catalogue fields to attributes, then you download one workbook for the AI to annotate, and review its suggestions in the app.</p>
-<ol class="steps" aria-label="Steps"><li aria-current="step">Catalogue and queries</li><li>Match attributes with AI</li><li>Workbook for AI review</li></ol>
-<section class="panel" aria-labelledby="category-heading">
-  <h2 id="category-heading">Product category</h2>
-  <div class="two-column">
-    <label>Choose a saved category<select id="workbook-category"><option value="">Choose a category</option></select></label>
-    <form id="category-form"><label for="category-name">Or create a category</label><div class="inline"><input id="category-name" name="name" maxlength="80" required placeholder="e.g. Industrial Hoses"><button type="submit">Create category</button></div></form>
-  </div>
-  <p id="category-info" class="hint">Select a category to see its saved inputs.</p>
+<p class="intro">Start a new product category. Name it, upload its catalogue and search queries, let an AI help match catalogue fields to attributes, then download one workbook for the AI to annotate.</p>
+<ol class="steps" aria-label="Steps"><li aria-current="step">Catalogue and queries</li><li>Match attributes with AI</li><li>Workbook for AI review</li><li>Review AI annotations</li></ol>
+<section class="panel start-panel">
+  <h2>New product category</h2>
+  <p class="hint">Two short steps: name the category, then upload its catalogue and queries. You move straight on to attribute matching.</p>
+  <button class="primary" type="button" id="start-category">Start a new category</button>
+  <p class="hint">Continuing a category you already started? Pick it on <a href="/attributes">Review attributes</a> or <a href="/reviews">Review AI annotations</a>. Workbooks and exports are on <a href="/files">Saved files</a>.</p>
 </section>
-<form id="generate-form" class="panel">
-  <fieldset id="generation-fields" disabled><legend>Catalogue and query inputs</legend>
-  <div class="two-column">
-    <div><label for="catalog-file">Upload catalogue · XLSX or CSV</label><input id="catalog-file" type="file" name="catalog" accept=".xlsx,.csv"><label for="catalog-reuse">Or reuse a saved catalogue</label><select id="catalog-reuse" name="catalog_id"><option value="">Choose a catalogue</option></select></div>
-    <div><label for="queries-file">Upload queries · JSON, JSONL, CSV or XLSX</label><input id="queries-file" type="file" name="queries" accept=".json,.jsonl,.csv,.xlsx"><label for="queries-reuse">Or reuse saved queries</label><select id="queries-reuse" name="queries_id"><option value="">Choose query input</option></select></div>
-  </div>
-  <details class="optional"><summary>Optional add-to-cart pairs and input settings</summary><div class="two-column details-body">
-    <div><label for="atc-file">Add-to-cart query/SKU pairs · CSV</label><input id="atc-file" type="file" name="atc" accept=".csv"><label for="atc-reuse">Or reuse saved pairs</label><select id="atc-reuse" name="atc_id"><option value="">No add-to-cart pairs</option></select></div>
-    <div><label for="query-field">Query column name, if not detected</label><input id="query-field" name="query_field" data-remember placeholder="Automatic"><label for="sku-field">SKU column name, if not detected</label><input id="sku-field" name="sku_field" data-remember placeholder="Automatic"><div class="two-column"><label>SKU width<input name="sku_width" type="number" min="1" max="32" value="8"></label><label>Maximum queries<input name="limit" type="number" min="1" placeholder="All queries"></label></div></div>
-  </div></details>
-  <label for="generation-kind">Attribute names</label><select id="generation-kind" name="use_approved"><option value="false">Match attributes with AI first, then download the workbook</option><option value="true" id="approved-option">Use the approved attribute map and download the workbook now</option></select>
-  <p class="hint">The workbook’s human-review fields stay blank. Catalogue facts and add-to-cart matches never become approved query annotations.</p>
-  <button class="primary" type="submit" id="generate-button">Continue to attribute matching</button>
-  </fieldset>
-</form>
-<section id="generation-result" class="panel result" aria-live="polite" hidden></section>
-<section aria-labelledby="history-heading"><h2 id="history-heading">Saved workbooks</h2><div id="generation-history" class="stack"><p class="hint">Choose a category to see its workbooks.</p></div></section>
+</div>
+<div class="management dialogs">
+<div id="map-toast" class="toast" role="status" hidden></div>
+<dialog id="field-dialog" class="step-dialog wide-dialog" aria-label="Edit field">
+  <div id="field-dialog-body"></div>
+  <div class="dialog-actions"><button type="button" class="primary" id="field-dialog-done">Done</button></div>
+</dialog>
+<dialog id="category-dialog" class="step-dialog" aria-labelledby="category-dialog-title">
+  <form id="category-form">
+    <p class="hint">Step 1 of 4 · Part 1 of 2</p>
+    <h2 id="category-dialog-title">Product category</h2>
+    <label for="category-name">Category name</label><input id="category-name" name="name" maxlength="80" required placeholder="e.g. Industrial Hoses" autocomplete="off">
+    <p id="category-dialog-error" class="error-text" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" data-close-dialog>Cancel</button><button class="primary" type="submit" id="category-next">Next</button></div>
+  </form>
+</dialog>
+<dialog id="inputs-dialog" class="step-dialog" aria-labelledby="inputs-dialog-title">
+  <form id="generate-form">
+    <p class="hint">Step 1 of 4 · Part 2 of 2 · <span id="inputs-category"></span></p>
+    <h2 id="inputs-dialog-title">Catalogue and queries</h2>
+    <label for="catalog-file">Catalogue · XLSX or CSV</label><input id="catalog-file" data-clearable type="file" name="catalog" accept=".xlsx,.csv" required>
+    <label for="queries-file">Search queries · JSON, JSONL, CSV or XLSX</label><input id="queries-file" data-clearable type="file" name="queries" accept=".json,.jsonl,.csv,.xlsx" required>
+    <div id="query-field-wrap" hidden><label for="query-field">Query column name</label><input id="query-field" name="query_field" maxlength="80" placeholder="e.g. search_term"><p class="hint">The query column wasn’t found automatically. Type the column header that holds the search text.</p></div>
+    <label for="atc-file">Add-to-cart query/SKU pairs · CSV · optional</label><input id="atc-file" data-clearable type="file" name="atc" accept=".csv">
+    <p class="hint">Catalogue facts and add-to-cart matches are shown to reviewers as evidence. They never become approved query annotations.</p>
+    <p id="inputs-replace" class="notice" hidden>These uploads replace the category’s saved catalogue and queries. If the catalogue changes, its attribute map needs approving again.</p>
+    <p id="inputs-dialog-error" class="error-text" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" id="inputs-back">Back</button><span class="spacer"></span><button type="button" data-close-dialog>Cancel</button><button class="primary" type="submit" id="generate-button">Next: match attributes</button></div>
+  </form>
+</dialog>
+</div>
+<div class="tab-page management" data-tab="files" data-title="Saved files"{% if page != 'files' %} hidden{% endif %}>
+<header><h1>Saved files</h1><span class="engine">Query attribute extractor</span></header>
+<p class="intro">Each category’s workbooks for AI review, reviewed training snapshots and team exports.</p>
+<div id="saved-files" class="stack"><p class="hint">Loading saved files…</p></div>
 </div>
 <div class="tab-page management" data-tab="attributes" data-title="Review attributes"{% if page != 'attributes' %} hidden{% endif %}>
 <header><h1>Review attributes</h1><span class="engine">Query attribute extractor</span></header>
-<ol class="steps" aria-label="Steps"><li>Catalogue and queries</li><li aria-current="step">Match attributes with AI</li><li>Workbook for AI review</li></ol>
 <p class="intro">Decide how catalogue fields map to query attributes. Let an AI draft the map, then check and adjust it. Suggestions are evidence to review; your explicit approval creates the dictionary. Your decisions save as a draft while you work.</p>
+<ol class="steps" aria-label="Steps"><li>Catalogue and queries</li><li aria-current="step">Match attributes with AI</li><li>Workbook for AI review</li><li>Review AI annotations</li></ol>
 <section class="panel"><h2>Load catalogue fields</h2><div class="two-column"><label>Saved category<select id="attribute-category"><option value="">Choose a category</option></select></label><div class="align-end"><button id="load-profile" type="button">Load fields</button></div></div><p class="hint">Create a workbook first to save a catalogue and query input. A changed catalogue requires fresh approval.</p></section>
 <form id="approval-form" hidden>
-  <section class="panel"><h2 id="profile-heading">Catalogue profile</h2><p id="profile-meta" class="hint"></p><p id="profile-approval" class="notice"></p><div class="review-actions"><p id="draft-state" class="hint" role="status" aria-live="polite"></p><button type="button" id="discard-draft" hidden>Discard saved draft</button></div><label for="approval-generation">Query batch to rebuild</label><select id="approval-generation" required></select><p class="hint">Approval rebuilds this batch using approved attribute names. Query review fields remain blank.</p></section>
+  <section class="panel"><h2 id="profile-heading">Catalogue profile</h2><p id="profile-meta" class="hint"></p><p id="profile-approval" class="notice"></p><p class="hint">Wrong catalogue or queries? <button type="button" class="link-button" id="back-to-inputs">Back to catalogue and queries</button></p><div class="review-actions"><p id="draft-state" class="hint" role="status" aria-live="polite"></p><button type="button" id="discard-draft" hidden>Discard saved draft</button></div><div id="approval-generation-wrap"><label for="approval-generation">Queries to build the workbook from</label><select id="approval-generation" required></select><p class="hint">Approval builds the workbook for AI review from these queries, using the approved attribute names.</p></div></section>
   <section class="panel"><h2>Let the AI draft the map</h2>
     <p class="hint">Download the fields, give the file to your AI, and ask it to fill in a decision and attribute name for every field. Then upload what it returns, as JSON or as a CSV with source, decision and attribute columns. Its decisions become your draft. Nothing is approved until you approve below.</p>
     <div class="review-actions"><button type="button" id="ai-map-download">Download fields for the AI</button><button type="button" id="ai-map-upload">Upload the AI’s map</button><input id="ai-map-file" type="file" accept=".json,.csv" hidden><button type="button" id="use-suggestions">Use the suggested names for undecided fields</button></div>
   </section>
-  <section class="panel"><div class="section-heading"><h2>Attribute map</h2><span id="map-count" class="hint"></span></div>
-    <p class="hint">Each row is one attribute and the catalogue fields that feed it. Rename an attribute to change it everywhere. Remove sends a field to Ignored. Edit opens that field’s full card below.</p>
+  <section class="panel"><div class="section-heading"><h2>Attribute map</h2><div class="map-tools"><span id="map-count" class="hint"></span><button type="button" id="undo-map" disabled>Undo</button></div></div>
+    <div class="map-filters"><input type="search" id="map-filter" placeholder="Find an attribute or field" aria-label="Find an attribute or field"><label class="check"><input type="checkbox" id="map-several"><span>Only attributes with several fields</span></label></div>
+    <p class="hint">Each row is one attribute and the catalogue fields that feed it. Rename an attribute to change it everywhere. Remove sends a field to Ignored. Edit opens that field’s full card in a pop-up.</p>
     <div id="attribute-map" class="attribute-map"></div>
   </section>
   <details id="field-details" class="panel"><summary>Every field in detail · <span id="field-count"></span></summary>
@@ -119,22 +137,21 @@
   <div id="field-list" class="stack"></div>
   </div></details>
   <datalist id="attribute-names"></datalist>
-  <section class="panel approval-panel"><h2>Approve the reviewed map</h2><label for="map-reviewer">Human reviewer’s name</label><input id="map-reviewer" data-remember required minlength="2" maxlength="100" autocomplete="name"><label class="check"><input id="confirm-reviewed" type="checkbox" required><span>I reviewed the attribute map: every attribute name, the fields under it, split rules, fallbacks and ignored fields.</span></label><button class="primary" id="approve-button" type="submit">Approve map and rebuild workbook</button></section>
+  <section class="panel approval-panel"><h2>Approve the reviewed map</h2><label for="map-reviewer">Human reviewer’s name</label><input id="map-reviewer" required minlength="2" maxlength="100" autocomplete="name"><label class="check"><input id="confirm-reviewed" type="checkbox" required><span>I reviewed the attribute map: every attribute name, the fields under it, split rules, fallbacks and ignored fields.</span></label><button class="primary" id="approve-button" type="submit">Approve map and build the workbook</button><p id="approve-help" class="hint" aria-live="polite"></p></section>
 </form>
 <section id="approval-result" class="panel result" aria-live="polite" hidden></section>
 </div>
 <div class="tab-page management" data-tab="reviews" data-title="Review AI annotations"{% if page != 'reviews' %} hidden{% endif %}>
 <header><h1>Review AI annotations</h1><span class="engine">Query attribute extractor</span></header>
-<p class="intro">Approve the AI’s dictionary of phrases to approve many queries at once, then check the rest one query at a time. AI labels remain provisional until you save a human decision. Only approved queries and explicit empty reviews can train the extractor. Unsaved edits are kept as a draft.</p>
+<p class="intro">Check one query at a time. AI labels remain provisional until you save a human decision. Only approved queries and explicit empty reviews can train the extractor. Unsaved edits are kept as a draft.</p>
 <details class="panel"><summary>Import an AI-filled workbook</summary>
 <form id="review-import" class="details-body">
   <div class="two-column">
     <label>Category<select id="review-category" required></select></label>
     <label>Original generated workbook<select id="review-generation" name="generation_id" required><option value="">Choose a category first</option></select></label>
   </div>
-  <label>Or upload the original · XLSX, if it was generated outside this app<input id="original-workbook" name="original" type="file" accept=".xlsx"></label>
   <label>Completed AI workbook · XLSX<input id="ai-workbooks" name="workbooks" type="file" accept=".xlsx" required></label>
-  <p class="hint">The original is the blank workbook you gave the AI. It must be in this app’s workbook format, and the AI workbook’s queries and offsets must match it exactly. An uploaded original is saved for next time. Uploaded signoffs never count as human approval. Review the category’s attribute map first.</p>
+  <p class="hint">Select the saved workbook you downloaded for this AI run. Source queries and offsets must match it exactly. Uploaded signoffs never count as human approval. Review the category’s attribute map first.</p>
   <button id="import-review" type="submit">Validate and import AI suggestions</button>
 </form></details>
 <section class="panel">
@@ -142,22 +159,6 @@
   <label>Human reviewer’s name<input id="review-reviewer" data-remember maxlength="100" autocomplete="name" placeholder="Your name"></label>
   <p class="hint">Your saved decisions attest that you checked the query, category, spans and values. No account is required.</p>
 </section>
-<section id="review-dictionary-summary" class="panel" hidden>
-  <div class="section-heading"><h2>AI dictionary</h2><span id="dictionary-summary-progress" class="badge"></span></div>
-  <p class="hint">Approve the phrases the AI labelled to approve every query that uses only approved phrases.</p>
-  <button type="button" id="open-dictionary" class="primary">Review the AI’s dictionary</button>
-</section>
-<dialog id="dictionary-dialog" class="dictionary-dialog" aria-labelledby="dictionary-title">
-  <div class="section-heading"><h2 id="dictionary-title">Review the AI’s dictionary</h2><span id="dictionary-progress" class="badge"></span></div>
-  <p class="hint">Each row is one phrase the AI labelled, with how many queries use it. A query is approved as soon as every one of its AI labels is approved here. Queries with a rejected or undecided phrase, an unsure word or no labels stay in the one-by-one queue. Words the AI missed are not checked in queries approved this way.</p>
-  <div class="dictionary-tools">
-    <label>Human reviewer’s name<input id="dictionary-reviewer" maxlength="100" autocomplete="name" placeholder="Your name"></label>
-    <label class="check"><input type="checkbox" id="dictionary-undecided" checked><span>Show only undecided phrases</span></label>
-  </div>
-  <p id="dictionary-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
-  <div class="table-wrap dictionary-table"><table><thead><tr><th>Phrase</th><th>Label</th><th>Value</th><th>Request</th><th>Queries</th><th>Decision</th></tr></thead><tbody id="dictionary-rows"></tbody></table></div>
-  <div class="review-actions"><p id="dictionary-remaining" class="hint"></p><button type="button" id="close-dictionary" class="primary">Review the remaining queries</button></div>
-</dialog>
 <section id="review-card" class="panel" hidden aria-label="Query review card">
   <div class="section-heading"><p id="review-progress" class="hint"></p><span id="review-status" class="badge"></span></div>
   <progress id="review-progress-bar" aria-label="Queries reviewed" max="1" value="0"></progress>
