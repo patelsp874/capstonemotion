@@ -3,6 +3,7 @@ name: dev-environment
 on:
   push:
     branches: [devops/dev-environment]
+    paths-ignore: ["docs/**"]
   workflow_dispatch:
 
 permissions:
