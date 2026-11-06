@@ -1,9 +1,0 @@
-{
-  "endpoint": "https://35385ffbbc732cf827f41823ce664574.r2.cloudflarestorage.com",
-  "bucket": "attributeextractor-weights",
-  "region": "auto",
-  "files": [
-    {"family": "gloves", "key": "gloves-ner.zip", "sha256": "dbf8b72f062e445845d7834341651318ed5a23922231fa4c68575f501a011984", "bytes": 293763547, "model_sha256": "88e8803cc32ab73e2740a91c466f46b9a616796a5059248d942cd7b5c16991a5"},
-    {"family": "bearings", "key": "bearings-ner.zip", "sha256": "276b583fd71d47595218e4627d217de119e1639ccbede4471808074bd0144426", "bytes": 244847931, "model_sha256": "08b65e549b9ddaedaf0313ee932225cfd16d689c90c4fe2be579f26dc8494a2c"}
-  ]
-}

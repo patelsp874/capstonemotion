@@ -1,7 +1,6 @@
 import argparse
 import hashlib
 from http.client import HTTPException
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -22,7 +21,6 @@ ROOT = APP.parent
 REQUIREMENTS = (APP / "requirements.txt", APP / "requirements-hybrid.txt")
 EXTRACTOR = APP / "app" / "extractor" / "derived"
 BUILD_SCRIPT = APP / "scripts" / "prepare_hybrid.py"
-FETCH_SCRIPT = APP / "scripts" / "fetch_weights.py"
 RUNTIME = "instance/hybrid-demo"
 STORAGE = "instance/hybrid-workflow"
 PORT_FILE = "instance/demo-port"
@@ -35,17 +33,11 @@ PORTS_TO_TRY = 20
 STARTUP_SECONDS = 600
 LONG_PATH_WARNING = 60
 VISUAL_CPP_URL = "https://aka.ms/vs/17/release/vc_redist.%s.exe"
+MODEL_FOLDERS = {"gloves": ("gloves/ner", "ner"), "bearings": ("bearings/ner",)}
 
 
 class CannotStart(Exception):
     pass
-
-
-def load_fetcher():
-    spec = importlib.util.spec_from_file_location("fetch_weights", FETCH_SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def environment_python(environment, windows=os.name == "nt"):
@@ -159,17 +151,23 @@ def install_requirements(python):
     stamp.write_text(wanted + "\n", encoding="utf-8")
 
 
-def fetch_weights(python, fetcher):
-    if subprocess.run([str(python), "-B", str(FETCH_SCRIPT)], cwd=APP, env=child_environment()).returncode:
-        if not fetcher.model_file("gloves", EXTRACTOR):
-            raise CannotStart("The app can't start without the glove model weights.")
-        if not fetcher.model_file("bearings", EXTRACTOR):
-            print("Warning: no bearing model weights, so ball bearings use the catalog only.", flush=True)
-        else:
-            print("Warning: the model weights could not be updated, so the copies already on this computer are used.", flush=True)
+def model_file(family, derived=None):
+    derived = derived or EXTRACTOR
+    return next((derived / folder / "model.safetensors" for folder in MODEL_FOLDERS[family]
+                 if (derived / folder / "model.safetensors").is_file()), None)
 
 
-def source_digest(fetcher):
+def check_weights(python):
+    if not model_file("gloves"):
+        raise CannotStart(
+            "The glove model weights are missing. They are too large for git, so get the weights archive from a teammate, then run:\n\n"
+            "    cd \"%s\"\n    \"%s\" -m app.extractor.install_weights ARCHIVE --family gloves\n\n"
+            "Do the same with --family bearings for the bearing weights, then start again." % (APP, python))
+    if not model_file("bearings"):
+        print("Warning: no bearing model weights, so ball bearings use the catalog only.", flush=True)
+
+
+def source_digest():
     digest = hashlib.sha256()
     files = [EXTRACTOR.parent / "config.json", BUILD_SCRIPT] + [
         path for path in EXTRACTOR.rglob("*.json") if not {"ner", "ner-reviewed"} & set(path.relative_to(EXTRACTOR).parts)]
@@ -177,7 +175,7 @@ def source_digest(fetcher):
         digest.update(path.relative_to(APP).as_posix().encode("utf-8"))
         digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
     for family in ("gloves", "bearings"):
-        model = fetcher.model_file(family, EXTRACTOR)
+        model = model_file(family)
         stat = model.stat() if model else None
         digest.update(("%s:%s:%s:%s" % (family, model and model.relative_to(EXTRACTOR).as_posix(),
                                         stat and stat.st_size, stat and stat.st_mtime_ns)).encode("utf-8"))
@@ -191,9 +189,9 @@ def build_runtime(python, stamp, wanted):
     stamp.write_text(wanted + "\n", encoding="utf-8")
 
 
-def prepare_runtime(python, fetcher):
+def prepare_runtime(python):
     runtime, stamp = APP / RUNTIME, APP / (RUNTIME + ".source")
-    wanted = source_digest(fetcher)
+    wanted = source_digest()
     if not (runtime / "runtime.json").is_file():
         return build_runtime(python, stamp, wanted)
     if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == wanted:
@@ -290,9 +288,8 @@ def start(first_port, open_browser):
     warn_about_long_paths()
     python = existing_python() or create_environment()
     install_requirements(python)
-    fetcher = load_fetcher()
-    fetch_weights(python, fetcher)
-    prepare_runtime(python, fetcher)
+    check_weights(python)
+    prepare_runtime(python)
     port = choose_port(first_port)
     (APP / PORT_FILE).write_text("%d\n" % port, encoding="utf-8")
     print("Loading the models...", flush=True)

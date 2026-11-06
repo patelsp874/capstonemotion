@@ -14,21 +14,20 @@ On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click *
 
 ### Model weights
 
-The weights are too large for git, so they live in a private Cloudflare R2 bucket. The first start asks for the team's read-only key, saves it in `app/.env`, which git ignores, then downloads, verifies and installs the weights. A dropped connection continues where it stopped. Get the key from a teammate, and never commit it. To set it without being asked, use the `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` environment variables.
+The weights are too large for git, so they stay on each computer and are passed between teammates as zip archives. The launcher stops with the install command if the glove weights are missing, and warns if the bearing weights are missing.
 
-`app/weights.json` lists the bucket and a checksum for each archive. To publish new weights:
+To install an archive you were given, run this from `app/`, once for each family:
 
-1. From `app/app/extractor/derived/<family>/`, zip the folder: `zip -r <family>-ner.zip ner`.
-2. Upload it: `npx wrangler@4 r2 object put attributeextractor-weights/<family>-ner.zip --file <family>-ner.zip --remote`.
-3. In `app/weights.json`, update that family's `sha256` and `bytes` for the zip, and `model_sha256` for `model.safetensors`, then commit it. Every launcher then downloads the new weights on its next start and rebuilds its runtime.
+```sh
+python -m app.extractor.install_weights ARCHIVE --family gloves
+python -m app.extractor.install_weights ARCHIVE --family bearings
+```
 
-Wrangler uploads files up to 315 MB, and `gloves-ner.zip` is already 294 MB. For a larger archive, upload it with rclone or the AWS CLI pointed at the R2 endpoint in `app/weights.json`.
+On Windows, use `..\.venv\Scripts\python.exe` in place of `python`, and on a Mac `../.venv/bin/python`, after the first start has created `.venv`.
 
-R2 has no spending cap. Usage is far inside the free tier, but set a budget alert of $1 under **Manage Account → Billing** so any charge is noticed.
+To share your weights, zip the `ner` folder in `app/app/extractor/derived/<family>/`. After installing new weights, the next start rebuilds the runtime.
 
-The `cross-platform` GitHub job runs the tests and launchers on Windows and Mac. To also test the weights download and `legacy_tests` there, add the read-only key as the repository secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
-
-The launcher checks each installed model against `model_sha256`, so it downloads weights that are missing or out of date.
+The `cross-platform` GitHub job runs the tests and launchers on Windows and Mac. It has no weights, so it skips `legacy_tests`.
 
 To install an archive you were given instead, run this from `app/`, once for each family:
 

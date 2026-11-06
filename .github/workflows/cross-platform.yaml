@@ -15,8 +15,6 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    env:
-      HAS_WEIGHTS_KEY: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -35,7 +33,7 @@ jobs:
         run: |
           call "Start Hybrid Demo.bat" --no-browser < NUL > launcher.txt 2>&1
           type launcher.txt
-          findstr /C:"read-only key" launcher.txt
+          findstr /C:"weights are missing" launcher.txt
       - name: Mac launcher reaches the weights step
         if: runner.os == 'macOS'
         working-directory: .
@@ -43,13 +41,4 @@ jobs:
         run: |
           sh "./Start Hybrid Demo.command" --no-browser < /dev/null > launcher.txt 2>&1 || true
           cat launcher.txt
-          grep -q "read-only key" launcher.txt
-      - name: Download the model weights with the team key
-        if: env.HAS_WEIGHTS_KEY == 'true'
-        env:
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: python scripts/fetch_weights.py
-      - name: Legacy tests, which need the weights
-        if: env.HAS_WEIGHTS_KEY == 'true'
-        run: python -m pytest legacy_tests -q
+          grep -q "weights are missing" launcher.txt

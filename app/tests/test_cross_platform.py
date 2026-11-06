@@ -165,14 +165,6 @@ def test_requirements_install_only_when_they_change(tmp_path, monkeypatch):
     assert len(runs) == 2
 
 
-class Fetcher:
-    def __init__(self, *families):
-        self.families = set(families)
-
-    def model_file(self, family, derived=None):
-        return Path("%s.safetensors" % family) if family in self.families else None
-
-
 def ok(*args, **kwargs):
     return SimpleNamespace(returncode=0, stdout="", stderr="")
 
@@ -181,21 +173,30 @@ def failed(*args, **kwargs):
     return SimpleNamespace(returncode=1, stdout="", stderr="")
 
 
-def test_the_weights_script_decides_what_to_download(monkeypatch):
-    seen = []
-    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: seen.append(command) or ok())
-    launch.fetch_weights(Path("python"), Fetcher("gloves", "bearings"))
-    assert seen[0][-1].endswith("fetch_weights.py")
+def weights(tmp_path, monkeypatch, *folders):
+    monkeypatch.setattr(launch, "EXTRACTOR", tmp_path)
+    for folder in folders:
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / "model.safetensors").write_bytes(b"weights")
 
 
-def test_a_failed_fetch_stops_only_without_the_glove_model(monkeypatch, capsys):
-    monkeypatch.setattr(subprocess, "run", failed)
-    launch.fetch_weights(Path("python"), Fetcher("gloves"))
+@pytest.mark.parametrize("folder", ["gloves/ner", "ner"])
+def test_the_glove_weights_are_found_in_either_folder(tmp_path, monkeypatch, folder):
+    weights(tmp_path, monkeypatch, folder)
+    assert launch.model_file("gloves") == tmp_path / folder / "model.safetensors"
+    assert launch.model_file("bearings") is None
+
+
+def test_missing_glove_weights_explain_how_to_install_them(tmp_path, monkeypatch):
+    weights(tmp_path, monkeypatch)
+    with pytest.raises(launch.CannotStart, match="install_weights ARCHIVE --family gloves"):
+        launch.check_weights(Path("python"))
+
+
+def test_missing_bearing_weights_only_warn(tmp_path, monkeypatch, capsys):
+    weights(tmp_path, monkeypatch, "gloves/ner")
+    launch.check_weights(Path("python"))
     assert "catalog only" in capsys.readouterr().out
-    launch.fetch_weights(Path("python"), Fetcher("gloves", "bearings"))
-    assert "already on this computer" in capsys.readouterr().out
-    with pytest.raises(launch.CannotStart, match="glove model"):
-        launch.fetch_weights(Path("python"), Fetcher())
 
 
 def runtime_project(tmp_path, monkeypatch):
@@ -217,16 +218,14 @@ def runtime_project(tmp_path, monkeypatch):
         (tmp_path / launch.RUNTIME / "runtime.json").write_text(str(len(built)), encoding="utf-8")
         return ok()
     monkeypatch.setattr(subprocess, "run", prepare)
-    fetcher = SimpleNamespace(model_file=lambda family, root: next(iter((root / family / "ner").glob("model.safetensors")), None)
-                              if (root / family / "ner").is_dir() else None)
-    return derived, built, fetcher
+    return derived, built
 
 
 def test_a_runtime_is_rebuilt_when_code_or_weights_change(tmp_path, monkeypatch):
-    derived, built, fetcher = runtime_project(tmp_path, monkeypatch)
+    derived, built = runtime_project(tmp_path, monkeypatch)
 
     def rebuild():
-        launch.prepare_runtime(Path("python"), fetcher)
+        launch.prepare_runtime(Path("python"))
     rebuild()
     rebuild()
     assert len(built) == 1
@@ -247,16 +246,16 @@ def test_a_runtime_is_rebuilt_when_code_or_weights_change(tmp_path, monkeypatch)
 
 
 def test_a_runtime_from_before_this_launcher_is_rebuilt(tmp_path, monkeypatch):
-    derived, built, fetcher = runtime_project(tmp_path, monkeypatch)
+    derived, built = runtime_project(tmp_path, monkeypatch)
     (tmp_path / launch.RUNTIME).mkdir(parents=True)
     (tmp_path / launch.RUNTIME / "runtime.json").write_text("old", encoding="utf-8")
-    launch.prepare_runtime(Path("python"), fetcher)
+    launch.prepare_runtime(Path("python"))
     assert len(built) == 1 and (tmp_path / launch.RUNTIME / "runtime.json").read_text(encoding="utf-8") == "1"
 
 
 @pytest.mark.parametrize("problem", [failed, KeyboardInterrupt])
 def test_a_failed_or_interrupted_rebuild_keeps_the_old_runtime(tmp_path, monkeypatch, problem):
-    derived, built, fetcher = runtime_project(tmp_path, monkeypatch)
+    derived, built = runtime_project(tmp_path, monkeypatch)
     (tmp_path / launch.RUNTIME).mkdir(parents=True)
     (tmp_path / launch.RUNTIME / "runtime.json").write_text("old", encoding="utf-8")
 
@@ -266,7 +265,7 @@ def test_a_failed_or_interrupted_rebuild_keeps_the_old_runtime(tmp_path, monkeyp
         return problem()
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises((launch.CannotStart, KeyboardInterrupt)):
-        launch.prepare_runtime(Path("python"), fetcher)
+        launch.prepare_runtime(Path("python"))
     assert (tmp_path / launch.RUNTIME / "runtime.json").read_text(encoding="utf-8") == "old"
 
 
