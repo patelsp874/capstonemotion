@@ -1,0 +1,3 @@
+FROM harbor.capstone.uamishub.com/base-images/library/busybox:1.37
+COPY --chown=0:0 hybrid-demo /weights
+USER 65532:65532

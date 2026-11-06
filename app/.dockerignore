@@ -27,3 +27,13 @@ query_pipeline/test_pipeline.py
 legacy_tests
 requirements-legacy.txt
 pytest.ini
+**/*.zip
+**/*.tar
+**/*.tar.gz
+**/*.tgz
+**/*.safetensors
+**/*.bin
+**/*.pt
+**/ner/
+review_exports
+scripts

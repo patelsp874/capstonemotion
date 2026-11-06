@@ -18,7 +18,8 @@
 # limits across every team's CI, verified working end-to-end (cache-hit proof
 # in artifacts/implementation/b4-harbor-proxy-cache.evidence.yaml). Same image,
 # same tag, different registry host -- purely a pull-path change.
-FROM harbor.capstone.uamishub.com/base-images/library/python:3.12-slim AS build
+ARG PYTHON_IMAGE=harbor.capstone.uamishub.com/base-images/library/python:3.12-slim
+FROM ${PYTHON_IMAGE} AS build
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -26,16 +27,19 @@ WORKDIR /app
 
 COPY requirements.txt requirements-hybrid.txt ./
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir -r requirements-hybrid.txt
+    && /opt/venv/bin/pip install --no-cache-dir -r requirements-hybrid.txt \
+    && mkdir -m 700 -p /var/lib/attributeextractor
 
 # ---- final stage: slim runtime, non-root, read-only-fs friendly ----
-FROM harbor.capstone.uamishub.com/base-images/library/python:3.12-slim AS final
+FROM ${PYTHON_IMAGE} AS final
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     PORT=8080 \
     CAPSTONE_RUNTIME_DIR=/app/instance/hybrid-demo \
-    CAPSTONE_STORAGE_DIR=/var/lib/attributeextractor
+    CAPSTONE_STORAGE_DIR=/var/lib/attributeextractor \
+    CAPSTONE_REVIEW_EXPORT_DIR=/var/lib/attributeextractor/review_exports \
+    HF_HOME=/tmp/huggingface
 WORKDIR /app
 
 # Bring in the resolved dependencies (built once, copied read-only) and the app source.
@@ -47,7 +51,7 @@ COPY annotation_workbook_generator ./annotation_workbook_generator
 
 # Run as a non-root UID (distroless "nonroot" convention) for least privilege; matches the
 # chart's runAsUser/runAsNonRoot. /opt/venv + /app are world-readable (COPY default).
-RUN mkdir -p /var/lib/attributeextractor && chown 65532:65532 /var/lib/attributeextractor && chmod 700 /var/lib/attributeextractor
+COPY --from=build --chown=65532:65532 /var/lib/attributeextractor /var/lib/attributeextractor
 USER 65532:65532
 
 EXPOSE 8080
@@ -55,7 +59,7 @@ EXPOSE 8080
 # The platform injects PORT (chart base envs PORT=8080); honor it, defaulting to the
 # scaffolded port. `${PORT}` is a SHELL var (single brace) — nunjucks-safe. Both workers
 # share CAPSTONE_STORAGE_DIR and observe its transactional model selection.
-CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT} --workers 2 --threads 4 wsgi:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY:-2} --threads 4 wsgi:app"]
 
 # ============================================================================
 # ADDING apt PACKAGES TO A DEBIAN/SLIM BASE? Read this first (platform lesson #4).

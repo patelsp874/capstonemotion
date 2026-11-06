@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attributeextractor-app
+spec:
+  strategy:
+    type: Recreate
+  template:
+    spec:
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: weights
+          image: attributeextractor-weights:latest
+          imagePullPolicy: IfNotPresent
+          command: ["cp", "-R", "/weights/.", "/runtime/"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: runtime
+              mountPath: /runtime
+      containers:
+        - name: app
+          env:
+            - name: WEB_CONCURRENCY
+              value: "1"
+            - name: CAPSTONE_RUNTIME_DIR
+              value: /app/instance/hybrid-demo
+            - name: CAPSTONE_STORAGE_DIR
+              value: /var/lib/attributeextractor
+            - name: CAPSTONE_REVIEW_EXPORT_DIR
+              value: /var/lib/attributeextractor/review_exports
+            - name: OMP_NUM_THREADS
+              value: "2"
+            - name: TOKENIZERS_PARALLELISM
+              value: "false"
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1536Mi
+            limits:
+              cpu: "2"
+              memory: 3Gi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          volumeMounts:
+            - name: runtime
+              mountPath: /app/instance/hybrid-demo
+              readOnly: true
+            - name: workflow
+              mountPath: /var/lib/attributeextractor
+      volumes:
+        - name: runtime
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: workflow
+          persistentVolumeClaim:
+            claimName: attributeextractor-workflow

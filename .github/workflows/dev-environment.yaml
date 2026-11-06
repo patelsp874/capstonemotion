@@ -1,0 +1,82 @@
+name: dev-environment
+
+on:
+  push:
+    branches: [devops/dev-environment]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-environment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render the platform dev overlay and the proposed overlay
+        run: |
+          kubectl version --client
+          kubectl kustomize .devops/chart/overlays/dev > platform-dev.yaml
+          kubectl kustomize deploy/dev > proposed-dev.yaml
+          diff -u platform-dev.yaml proposed-dev.yaml || true
+          grep -q "kind: PersistentVolumeClaim" proposed-dev.yaml
+          grep -q "type: Recreate" proposed-dev.yaml
+          grep -q "harbor.capstone.uamishub.com/motion/attributeextractor-weights" proposed-dev.yaml
+
+  kaniko:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [main, branch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Choose the Dockerfile to build
+        run: |
+          if [ "${{ matrix.variant }}" = main ]; then
+            git show origin/main:app/Dockerfile | sed 's#harbor.capstone.uamishub.com/base-images/library/python:3.12-slim#python:3.12-slim#' > app/Dockerfile.ci
+          else
+            cp app/Dockerfile app/Dockerfile.ci
+          fi
+          grep -nE '^(ARG|FROM|RUN|COPY)' app/Dockerfile.ci
+          df -h / "$RUNNER_TEMP"
+      - name: Build with the platform Kaniko version and record peak memory
+        run: |
+          docker run --name kaniko -v "$PWD/app:/workspace" -v "$RUNNER_TEMP:/out" \
+            --entrypoint /busybox/sh gcr.io/kaniko-project/executor:v1.23.2-debug -c '
+              start=$(date +%s)
+              /kaniko/executor --context=dir:///workspace --dockerfile=Dockerfile.ci \
+                --build-arg PYTHON_IMAGE=python:3.12-slim \
+                --destination=attributeextractor-app:ci --no-push --tar-path=/out/image.tar \
+                --reproducible --verbosity=info
+              rc=$?
+              echo "RESULT kaniko_seconds=$(( $(date +%s) - start ))"
+              echo "RESULT cgroup_memory_peak_mib=$(( $(cat /sys/fs/cgroup/memory.peak) / 1048576 ))"
+              exit $rc'
+          ls -la "$RUNNER_TEMP/image.tar"
+          echo "RESULT image_tar_mib=$(( $(stat -c %s "$RUNNER_TEMP/image.tar") / 1048576 ))"
+      - name: Inspect the image
+        run: |
+          docker load -i "$RUNNER_TEMP/image.tar"
+          docker image ls attributeextractor-app:ci
+          docker history --no-trunc --format '{{.Size}}\t{{.CreatedBy}}' attributeextractor-app:ci | cut -c1-160
+          docker run --rm --entrypoint sh attributeextractor-app:ci -c 'du -sh /opt/venv /opt/venv/lib/python3.12/site-packages/torch /app 2>/dev/null; ls -ld /var/lib/attributeextractor'
+      - name: Start the image the way the platform chart runs it
+        run: |
+          docker volume create workflow
+          docker run -d --name app --read-only --tmpfs /tmp --user 65532:65532 \
+            -v workflow:/var/lib/attributeextractor -p 8080:8080 attributeextractor-app:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 2; done
+          echo
+          curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:8080/api/extract/health || true
+          docker stats --no-stream app
+          docker logs app 2>&1 | tail -20
+          curl -fsS http://127.0.0.1:8080/healthz

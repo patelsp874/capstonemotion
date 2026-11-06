@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: motion-dev
+resources:
+  - ../../.devops/chart/overlays/dev
+  - workflow-storage.yaml
+patches:
+  - path: deployment-patch.yaml
+    target:
+      kind: Deployment
+      name: attributeextractor-app
+images:
+  - name: attributeextractor-weights
+    newName: harbor.capstone.uamishub.com/motion/attributeextractor-weights
+    newTag: "2026-11-06"
