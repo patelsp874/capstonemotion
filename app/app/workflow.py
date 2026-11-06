@@ -297,12 +297,7 @@ def profile(category_id):
     storage = store()
     with storage.transaction(write=False) as connection:
         category = storage.get(connection, "category", category_id)
-        if not category.get("catalog_id"):
-            raise ValueError("Create a draft workbook with a catalogue for this category first")
-        from annotation_workbook_generator.attribute_map import profile_catalog
-        catalog = storage.get(connection, "file", category["catalog_id"])
-        result = profile_catalog(storage.path(catalog), category["name"])
-        result["catalog_filename"] = catalog["name"]
+        result = category_profile(storage, connection, category)
         approval = fresh_approval(storage, connection, category, False)
         if approval and approval.get("map_id"):
             mapping = json.loads(storage.path(storage.get(connection, "file", approval["map_id"])).read_text(encoding="utf-8"))
@@ -311,6 +306,55 @@ def profile(category_id):
         if draft and draft["draft"].get("catalog_sha256") == result["catalog_sha256"]:
             result["draft"] = draft["draft"]
         return jsonify(**result, category_id=category_id, approved=bool(approval), approval=approval)
+
+
+def category_profile(storage, connection, category):
+    if not category.get("catalog_id"):
+        raise ValueError("Create a draft workbook with a catalogue for this category first")
+    from annotation_workbook_generator.attribute_map import profile_catalog
+    catalog = storage.get(connection, "file", category["catalog_id"])
+    result = profile_catalog(storage.path(catalog), category["name"])
+    result["catalog_filename"] = catalog["name"]
+    return result
+
+
+@bp.get(PREFIX + "/categories/<category_id>/ai-map-request")
+def ai_map_request_file(category_id):
+    from annotation_workbook_generator.attribute_map import ai_map_request
+    storage = store()
+    with storage.transaction(write=False) as connection:
+        category = storage.get(connection, "category", category_id)
+        content = json.dumps(ai_map_request(category_profile(storage, connection, category)), indent=2, ensure_ascii=False)
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", category["name"]).strip("-") or "category"
+    return current_app.response_class(content + "\n", mimetype="application/json", headers={
+        "Content-Disposition": "attachment; filename=%s-fields-for-ai.json" % slug})
+
+
+@bp.post(PREFIX + "/categories/<category_id>/ai-map")
+def import_ai_map(category_id):
+    from annotation_workbook_generator.attribute_map import read_ai_map
+    upload = request.files.get("map")
+    if not upload or not upload.filename:
+        raise ValueError("Choose the AI's map file")
+    if not upload.filename.lower().endswith((".json", ".csv")):
+        raise ValueError("The AI map must be a .json or .csv file")
+    content = upload.stream.read(8 * 1024 * 1024 + 1)
+    if len(content) > 8 * 1024 * 1024:
+        raise ValueError("The AI map must be smaller than 8 MiB")
+    storage = store()
+    with storage.transaction() as connection:
+        category = storage.get(connection, "category", category_id)
+        profile = category_profile(storage, connection, category)
+        result = read_ai_map(profile, content, upload.filename)
+        if not result["fields"]:
+            raise ValueError("None of the AI map's sources match this catalogue's fields")
+        previous = storage.find(connection, "attribute_draft", category_id)
+        previous = previous["draft"] if previous else {}
+        storage.put(connection, "attribute_draft", {"id": category_id, "draft": {
+            "catalog_sha256": profile["catalog_sha256"], "fields": result["fields"],
+            "reviewed_by": previous.get("reviewed_by", ""), "generation_id": previous.get("generation_id", ""),
+            "saved_at": time.time(), "from_ai_map": upload.filename}})
+    return jsonify(decided=len(result["fields"]), unknown=result["unknown"], missing=result["missing"])
 
 
 def save_draft(kind, owner_kind, owner_id):
@@ -384,19 +428,29 @@ def register_reviewed(category_id):
     with storage.transaction() as connection:
         category = storage.get(connection, "category", category_id)
         approval = fresh_approval(storage, connection, category)
-        generations = [item for item in category["generated"] if item["id"] == request.form.get("generation_id")]
-        if len(generations) != 1:
-            raise ValueError("Select the saved generated workbook used for these AI suggestions")
-        generation = generations[0]
-        if generation.get("approval_id") != approval["id"]:
-            raise ValueError("Select a workbook generated with the current approved attribute dictionary")
+        original = request.files.get("original")
         uploads = request.files.getlist("workbooks")
         if not uploads:
             raise ValueError("Upload at least one AI-filled XLSX workbook")
+        if original and original.filename:
+            file = storage.upload(connection, original, "workbook", category_id, {".xlsx"})
+            generation = {"id": identifier(), "file_id": file["id"], "kind": "uploaded", "summary": {}, "catalog_id": None,
+                          "queries_id": None, "atc_id": None, "options": {}, "approval_id": approval["id"], "created_at": time.time()}
+        else:
+            generations = [item for item in category["generated"] if item["id"] == request.form.get("generation_id")]
+            if len(generations) != 1:
+                raise ValueError("Select the saved original workbook, or upload the original if it was made outside this app")
+            generation = generations[0]
+            if generation.get("approval_id") != approval["id"]:
+                raise ValueError("Select a workbook generated with the current approved attribute dictionary")
         batches = []
         for upload in uploads:
             file = storage.upload(connection, upload, "ai_suggestions", category_id, {".xlsx"})
             batches.append(summary(import_batch(storage, connection, category, approval, generation, file)))
+        if generation["kind"] == "uploaded":
+            generation["summary"] = {"included_queries": batches[0]["counts"]["total"]}
+            category["generated"].append(generation)
+            storage.put(connection, "category", category)
     return jsonify(batches=batches), 201
 
 
@@ -430,6 +484,20 @@ def review_query(batch_id, query_id):
         save_decision(storage, connection, batch, approval, query_id, payload)
         storage.delete(connection, "review_draft", batch_id)
         return jsonify(batch_public(storage, connection, batch, approval))
+
+
+@bp.post(PREFIX + "/review-batches/<batch_id>/phrases")
+def review_phrases(batch_id):
+    from .annotation_review import batch_public, save_phrases
+    payload = body()
+    storage = store()
+    with storage.transaction() as connection:
+        batch = storage.get(connection, "review_batch", batch_id)
+        category = storage.get(connection, "category", batch["category_id"])
+        approval = fresh_approval(storage, connection, category)
+        applied = save_phrases(storage, connection, batch, approval, payload)
+        storage.delete(connection, "review_draft", batch_id)
+        return jsonify(batch=batch_public(storage, connection, batch, approval), applied=applied)
 
 
 @bp.post(PREFIX + "/review-batches/<batch_id>/export")

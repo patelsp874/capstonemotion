@@ -31,6 +31,38 @@
     show(link.pathname);
   });
   window.addEventListener('popstate', () => show(location.pathname));
+  window.showTab = path => { if (location.pathname !== path) history.pushState(null, '', path); show(path); };
+
+  const bar = document.createElement('div');
+  bar.className = 'loading-bar'; bar.hidden = true; bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Loading');
+  document.body.prepend(bar);
+  let active = 0, barTimer = null, trigger = null, triggeredAt = 0;
+  const busy = new Map();
+  document.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (button) { trigger = button; triggeredAt = performance.now(); }
+  }, true);
+  document.addEventListener('submit', event => {
+    trigger = event.submitter || event.target.querySelector('[type=submit]'); triggeredAt = performance.now();
+  }, true);
+  function markBusy(button, change) {
+    const count = (busy.get(button) || {count: 0}).count + change;
+    const entry = busy.get(button) || {};
+    if (count > 0 && !entry.timer) entry.timer = setTimeout(() => { button.classList.add('busy'); button.setAttribute('aria-busy', 'true'); }, 150);
+    if (count > 0) { busy.set(button, {...entry, count}); return; }
+    clearTimeout(entry.timer); busy.delete(button);
+    button.classList.remove('busy'); button.removeAttribute('aria-busy');
+  }
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = function (...args) {
+    const button = trigger && performance.now() - triggeredAt < 1000 ? trigger : null;
+    if (button) markBusy(button, 1);
+    if (active++ === 0) barTimer = setTimeout(() => { bar.hidden = false; document.body.setAttribute('aria-busy', 'true'); }, 250);
+    return nativeFetch(...args).finally(() => {
+      if (--active === 0) { clearTimeout(barTimer); bar.hidden = true; document.body.removeAttribute('aria-busy'); }
+      if (button) markBusy(button, -1);
+    });
+  };
 
   document.querySelectorAll('[data-remember]').forEach(input => {
     const key = 'capstone-field-' + input.id;

@@ -147,3 +147,94 @@ def validate_map(profile, submitted):
     return {"format_version": 1, "category": profile["category"],
             "catalog_sha256": profile["catalog_sha256"], "fields": result,
             "approved_attributes": sorted(approved, key=str.casefold)}
+
+
+DECISIONS = {"keep": "keep", "keep distinct": "keep", "distinct": "keep", "map": "map", "map to attribute": "map",
+             "merge": "map", "split": "split", "split by value": "split", "ignore": "ignore", "drop": "ignore",
+             "skip": "ignore", "omit": "ignore"}
+AI_INSTRUCTIONS = (
+    "Fill in decision and attribute for every field, then return this file as JSON with the same sources. "
+    "decision is keep (its own attribute), map (joins other fields under the same attribute name), "
+    "split (split_rules send exact catalogue values to different attributes, and attribute is an optional fallback "
+    "for other values) or ignore (not a query attribute). Use short customer-facing attribute names and one spelling "
+    "per name. A CSV with the columns source, decision, attribute and split_rules (value=Attribute; value=Attribute) also works.")
+
+
+def ai_map_request(profile):
+    return {"instructions": AI_INSTRUCTIONS, "category": profile["category"], "catalog_rows": profile["catalog_rows"],
+            "fields": [{"source": field["source"], "catalog_rows_with_value": field["catalog_rows_with_value"],
+                        "sample_values": field["sample_values"], "suggested_name": field["suggested_name"],
+                        "possible_matches": [match["source"] for match in field["possible_matches"]],
+                        "decision": "", "attribute": "", "split_rules": []} for field in profile["fields"]]}
+
+
+def ai_map_entries(content, filename):
+    import csv
+    import io
+    import json
+    text = content.decode("utf-8-sig")
+    if filename.lower().endswith(".csv"):
+        rows = [{str(key or "").strip().casefold(): value for key, value in row.items()} for row in csv.DictReader(io.StringIO(text))]
+        return [{"source": row.get("source") or row.get("field"), "decision": row.get("decision"),
+                 "attribute": row.get("attribute") or row.get("name"), "split_rules": row.get("split_rules")} for row in rows]
+    data = json.loads(text)
+    entries = data.get("fields") if isinstance(data, dict) else data
+    if not isinstance(entries, list):
+        raise ValueError("The AI map needs a fields list")
+    return entries
+
+
+def split_rules(value):
+    if isinstance(value, list):
+        return [{"value": str(rule.get("value") or "").strip(), "attribute": str(rule.get("attribute") or "").strip()}
+                for rule in value if isinstance(rule, dict)]
+    rules = []
+    for part in str(value or "").split(";"):
+        exact, separator, attribute = part.partition("=")
+        if separator and exact.strip() and attribute.strip():
+            rules.append({"value": exact.strip(), "attribute": attribute.strip()})
+    return rules
+
+
+def read_ai_map(profile, content, filename):
+    """Turn an AI-made map into draft decisions; a human still reviews and approves them."""
+    try:
+        entries = ai_map_entries(content, filename)
+    except (UnicodeDecodeError, ValueError) as problem:
+        raise ValueError(f"Could not read the AI map ({problem}). Upload the JSON file or a CSV with source, decision and attribute columns")
+    fields = {field["source"]: field for field in profile["fields"]}
+    folded = {source.casefold(): source for source in fields}
+    chosen, unknown, spelling = {}, [], {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        raw = str(entry.get("source") or "").strip()
+        source = raw if raw in fields else folded.get(raw.casefold())
+        if not source:
+            if raw:
+                unknown.append(raw)
+            continue
+        attribute = str(entry.get("attribute") or "").strip()
+        decision = DECISIONS.get(str(entry.get("decision") or "").strip().casefold()) or ("keep" if attribute else "ignore")
+        rules = split_rules(entry.get("split_rules")) if decision == "split" else []
+        if decision == "split" and not rules:
+            decision = "keep" if attribute else "ignore"
+        if decision in {"keep", "map"} and not attribute:
+            attribute = fields[source]["suggested_name"]
+        names = ([attribute] if attribute and decision != "ignore" else []) + [rule["attribute"] for rule in rules]
+        for name in names:
+            spelling.setdefault(name.casefold(), name)
+        chosen[source] = {"source": source, "decision": decision, "attribute": attribute if decision != "ignore" else "",
+                          "split_rules": rules}
+    kept = set()
+    for field in sorted(chosen.values(), key=lambda item: -fields[item["source"]]["catalog_rows_with_value"]):
+        if field["attribute"]:
+            field["attribute"] = spelling[field["attribute"].casefold()]
+        for rule in field["split_rules"]:
+            rule["attribute"] = spelling[rule["attribute"].casefold()]
+        if field["decision"] in {"keep", "map"}:
+            key = field["attribute"].casefold()
+            field["decision"] = "map" if key in kept else "keep"
+            kept.add(key)
+    return {"fields": [chosen[source] for source in fields if source in chosen], "unknown": unknown,
+            "missing": [source for source in fields if source not in chosen]}

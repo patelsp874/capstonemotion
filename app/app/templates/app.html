@@ -69,7 +69,8 @@
 </section>
 <div class="tab-page management" data-tab="workbooks" data-title="Create workbook"{% if page != 'workbooks' %} hidden{% endif %}>
 <header><h1>Create workbook</h1><span class="engine">Query attribute extractor</span></header>
-<p class="intro">Prepare a blank workbook from a category’s catalogue and search queries. Download it, complete it with your chosen AI, then review its suggestions in the app.</p>
+<p class="intro">Prepare a blank workbook from a category’s catalogue and search queries. First an AI helps match catalogue fields to attributes, then you download one workbook for the AI to annotate, and review its suggestions in the app.</p>
+<ol class="steps" aria-label="Steps"><li aria-current="step">Catalogue and queries</li><li>Match attributes with AI</li><li>Workbook for AI review</li></ol>
 <section class="panel" aria-labelledby="category-heading">
   <h2 id="category-heading">Product category</h2>
   <div class="two-column">
@@ -88,9 +89,9 @@
     <div><label for="atc-file">Add-to-cart query/SKU pairs · CSV</label><input id="atc-file" type="file" name="atc" accept=".csv"><label for="atc-reuse">Or reuse saved pairs</label><select id="atc-reuse" name="atc_id"><option value="">No add-to-cart pairs</option></select></div>
     <div><label for="query-field">Query column name, if not detected</label><input id="query-field" name="query_field" data-remember placeholder="Automatic"><label for="sku-field">SKU column name, if not detected</label><input id="sku-field" name="sku_field" data-remember placeholder="Automatic"><div class="two-column"><label>SKU width<input name="sku_width" type="number" min="1" max="32" value="8"></label><label>Maximum queries<input name="limit" type="number" min="1" placeholder="All queries"></label></div></div>
   </div></details>
-  <label for="generation-kind">Workbook version</label><select id="generation-kind" name="use_approved"><option value="false">Draft · suggested attribute names, pending map review</option><option value="true" id="approved-option">Use the current approved attribute map</option></select>
-  <p class="hint">Both versions have blank human-review fields. Catalogue facts and add-to-cart matches never become approved query annotations.</p>
-  <button class="primary" type="submit" id="generate-button">Create workbook</button>
+  <label for="generation-kind">Attribute names</label><select id="generation-kind" name="use_approved"><option value="false">Match attributes with AI first, then download the workbook</option><option value="true" id="approved-option">Use the approved attribute map and download the workbook now</option></select>
+  <p class="hint">The workbook’s human-review fields stay blank. Catalogue facts and add-to-cart matches never become approved query annotations.</p>
+  <button class="primary" type="submit" id="generate-button">Continue to attribute matching</button>
   </fieldset>
 </form>
 <section id="generation-result" class="panel result" aria-live="polite" hidden></section>
@@ -98,30 +99,42 @@
 </div>
 <div class="tab-page management" data-tab="attributes" data-title="Review attributes"{% if page != 'attributes' %} hidden{% endif %}>
 <header><h1>Review attributes</h1><span class="engine">Query attribute extractor</span></header>
-<p class="intro">Decide how catalogue fields map to query attributes. Suggestions are evidence to review; your explicit approval creates the dictionary. Your decisions save as a draft while you work.</p>
+<ol class="steps" aria-label="Steps"><li>Catalogue and queries</li><li aria-current="step">Match attributes with AI</li><li>Workbook for AI review</li></ol>
+<p class="intro">Decide how catalogue fields map to query attributes. Let an AI draft the map, then check and adjust it. Suggestions are evidence to review; your explicit approval creates the dictionary. Your decisions save as a draft while you work.</p>
 <section class="panel"><h2>Load catalogue fields</h2><div class="two-column"><label>Saved category<select id="attribute-category"><option value="">Choose a category</option></select></label><div class="align-end"><button id="load-profile" type="button">Load fields</button></div></div><p class="hint">Create a workbook first to save a catalogue and query input. A changed catalogue requires fresh approval.</p></section>
 <form id="approval-form" hidden>
   <section class="panel"><h2 id="profile-heading">Catalogue profile</h2><p id="profile-meta" class="hint"></p><p id="profile-approval" class="notice"></p><div class="review-actions"><p id="draft-state" class="hint" role="status" aria-live="polite"></p><button type="button" id="discard-draft" hidden>Discard saved draft</button></div><label for="approval-generation">Query batch to rebuild</label><select id="approval-generation" required></select><p class="hint">Approval rebuilds this batch using approved attribute names. Query review fields remain blank.</p></section>
-  <div class="section-heading"><h2>Review every field</h2><span id="field-count" class="hint"></span></div>
+  <section class="panel"><h2>Let the AI draft the map</h2>
+    <p class="hint">Download the fields, give the file to your AI, and ask it to fill in a decision and attribute name for every field. Then upload what it returns, as JSON or as a CSV with source, decision and attribute columns. Its decisions become your draft. Nothing is approved until you approve below.</p>
+    <div class="review-actions"><button type="button" id="ai-map-download">Download fields for the AI</button><button type="button" id="ai-map-upload">Upload the AI’s map</button><input id="ai-map-file" type="file" accept=".json,.csv" hidden><button type="button" id="use-suggestions">Use the suggested names for undecided fields</button></div>
+  </section>
+  <section class="panel"><div class="section-heading"><h2>Attribute map</h2><span id="map-count" class="hint"></span></div>
+    <p class="hint">Each row is one attribute and the catalogue fields that feed it. Rename an attribute to change it everywhere. Remove sends a field to Ignored. Edit opens that field’s full card below.</p>
+    <div id="attribute-map" class="attribute-map"></div>
+  </section>
+  <details id="field-details" class="panel"><summary>Every field in detail · <span id="field-count"></span></summary>
+  <div class="details-body">
   <p class="hint">Keep distinct gives a field its own canonical name. Map to attribute combines fields. Split by value uses exact values (ignoring case), with an optional fallback for other values. Ignore omits the field from the dictionary.</p>
   <label for="field-search">Find a field or sample value</label><input type="search" id="field-search" placeholder="Filter catalogue fields">
-  <datalist id="attribute-names"></datalist>
   <div id="field-list" class="stack"></div>
-  <section class="panel approval-panel"><h2>Approve the reviewed map</h2><label for="map-reviewer">Human reviewer’s name</label><input id="map-reviewer" data-remember required minlength="2" maxlength="100" autocomplete="name"><label class="check"><input id="confirm-reviewed" type="checkbox" required><span>I reviewed every field decision, canonical name, split rule, and fallback for this catalogue.</span></label><button class="primary" id="approve-button" type="submit">Approve map and rebuild workbook</button></section>
+  </div></details>
+  <datalist id="attribute-names"></datalist>
+  <section class="panel approval-panel"><h2>Approve the reviewed map</h2><label for="map-reviewer">Human reviewer’s name</label><input id="map-reviewer" data-remember required minlength="2" maxlength="100" autocomplete="name"><label class="check"><input id="confirm-reviewed" type="checkbox" required><span>I reviewed the attribute map: every attribute name, the fields under it, split rules, fallbacks and ignored fields.</span></label><button class="primary" id="approve-button" type="submit">Approve map and rebuild workbook</button></section>
 </form>
 <section id="approval-result" class="panel result" aria-live="polite" hidden></section>
 </div>
 <div class="tab-page management" data-tab="reviews" data-title="Review AI annotations"{% if page != 'reviews' %} hidden{% endif %}>
 <header><h1>Review AI annotations</h1><span class="engine">Query attribute extractor</span></header>
-<p class="intro">Check one query at a time. AI labels remain provisional until you save a human decision. Only approved queries and explicit empty reviews can train the extractor. Unsaved edits are kept as a draft.</p>
+<p class="intro">Approve the AI’s dictionary of phrases to approve many queries at once, then check the rest one query at a time. AI labels remain provisional until you save a human decision. Only approved queries and explicit empty reviews can train the extractor. Unsaved edits are kept as a draft.</p>
 <details class="panel"><summary>Import an AI-filled workbook</summary>
 <form id="review-import" class="details-body">
   <div class="two-column">
     <label>Category<select id="review-category" required></select></label>
     <label>Original generated workbook<select id="review-generation" name="generation_id" required><option value="">Choose a category first</option></select></label>
   </div>
+  <label>Or upload the original · XLSX, if it was generated outside this app<input id="original-workbook" name="original" type="file" accept=".xlsx"></label>
   <label>Completed AI workbook · XLSX<input id="ai-workbooks" name="workbooks" type="file" accept=".xlsx" required></label>
-  <p class="hint">Select the saved workbook you downloaded for this AI run. Source queries and offsets must match it exactly. Uploaded signoffs never count as human approval. Review the category’s attribute map first.</p>
+  <p class="hint">The original is the blank workbook you gave the AI. It must be in this app’s workbook format, and the AI workbook’s queries and offsets must match it exactly. An uploaded original is saved for next time. Uploaded signoffs never count as human approval. Review the category’s attribute map first.</p>
   <button id="import-review" type="submit">Validate and import AI suggestions</button>
 </form></details>
 <section class="panel">
@@ -129,6 +142,22 @@
   <label>Human reviewer’s name<input id="review-reviewer" data-remember maxlength="100" autocomplete="name" placeholder="Your name"></label>
   <p class="hint">Your saved decisions attest that you checked the query, category, spans and values. No account is required.</p>
 </section>
+<section id="review-dictionary-summary" class="panel" hidden>
+  <div class="section-heading"><h2>AI dictionary</h2><span id="dictionary-summary-progress" class="badge"></span></div>
+  <p class="hint">Approve the phrases the AI labelled to approve every query that uses only approved phrases.</p>
+  <button type="button" id="open-dictionary" class="primary">Review the AI’s dictionary</button>
+</section>
+<dialog id="dictionary-dialog" class="dictionary-dialog" aria-labelledby="dictionary-title">
+  <div class="section-heading"><h2 id="dictionary-title">Review the AI’s dictionary</h2><span id="dictionary-progress" class="badge"></span></div>
+  <p class="hint">Each row is one phrase the AI labelled, with how many queries use it. A query is approved as soon as every one of its AI labels is approved here. Queries with a rejected or undecided phrase, an unsure word or no labels stay in the one-by-one queue. Words the AI missed are not checked in queries approved this way.</p>
+  <div class="dictionary-tools">
+    <label>Human reviewer’s name<input id="dictionary-reviewer" maxlength="100" autocomplete="name" placeholder="Your name"></label>
+    <label class="check"><input type="checkbox" id="dictionary-undecided" checked><span>Show only undecided phrases</span></label>
+  </div>
+  <p id="dictionary-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+  <div class="table-wrap dictionary-table"><table><thead><tr><th>Phrase</th><th>Label</th><th>Value</th><th>Request</th><th>Queries</th><th>Decision</th></tr></thead><tbody id="dictionary-rows"></tbody></table></div>
+  <div class="review-actions"><p id="dictionary-remaining" class="hint"></p><button type="button" id="close-dictionary" class="primary">Review the remaining queries</button></div>
+</dialog>
 <section id="review-card" class="panel" hidden aria-label="Query review card">
   <div class="section-heading"><p id="review-progress" class="hint"></p><span id="review-status" class="badge"></span></div>
   <progress id="review-progress-bar" aria-label="Queries reviewed" max="1" value="0"></progress>

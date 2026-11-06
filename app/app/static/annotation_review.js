@@ -55,6 +55,8 @@
     $('import-review').disabled = blocked;
     $('review-editing').disabled = saving;
     $('review-reviewer').disabled = saving;
+    document.querySelectorAll('.dictionary-action').forEach(b => { b.disabled = blocked; });
+    $('open-dictionary').disabled = blocked;
   }
   function renderHighlights() {
     const query = card().query, chars = Array.from(query), target = $('raw-review-query');
@@ -104,6 +106,57 @@
       list.append(li);
     }); target.append(list);
   }
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  function dictionaryMessage(text, error = false) { const e = $('dictionary-feedback'); e.textContent = text; e.className = 'feedback' + (error ? ' error' : ''); e.hidden = !text; }
+  function openDictionary() {
+    if (!batch || !(batch.phrases || []).length || $('dictionary-dialog').open) return;
+    $('dictionary-reviewer').value = $('review-reviewer').value;
+    dictionaryMessage(''); renderDictionary(); controls(); $('dictionary-dialog').showModal();
+  }
+  function renderDictionary() {
+    const phrases = batch ? batch.phrases || [] : [];
+    $('review-dictionary-summary').hidden = !phrases.length;
+    if (!phrases.length) { if ($('dictionary-dialog').open) $('dictionary-dialog').close(); return; }
+    const decided = phrases.filter(p => p.status !== 'pending').length;
+    const fromDictionary = batch.cards.filter(c => c.decision && c.decision.source === 'dictionary').length;
+    const progress = decided + ' of ' + phrases.length + ' phrases decided · ' + plural(fromDictionary, 'query', 'queries') + ' approved';
+    $('dictionary-progress').textContent = progress; $('dictionary-summary-progress').textContent = progress;
+    $('dictionary-remaining').textContent = plural(batch.counts.pending, 'query is', 'queries are') + ' left to review one by one.';
+    const target = $('dictionary-rows'); target.replaceChildren();
+    const shown = $('dictionary-undecided').checked ? phrases.filter(p => p.status === 'pending') : phrases;
+    if (!shown.length) { const row = node('tr'), cell = node('td','Every phrase has a decision. Clear the box above to see them.','hint'); cell.colSpan = 6; row.append(cell); target.append(row); }
+    shown.forEach(phrase => {
+      const row = node('tr'), text = node('td');
+      text.append(node('strong','“' + phrase.text + '”'),node('p','e.g. ' + phrase.examples.join(' · '),'hint'));
+      const decision = node('td');
+      const button = (title, status) => { const b = node('button',title,'dictionary-action'); b.type = 'button'; b.addEventListener('click',() => decidePhrase(phrase,status)); decision.append(b,document.createTextNode(' ')); };
+      if (phrase.status === 'pending') { button('Approve','approved'); button('Reject','rejected'); }
+      else { decision.append(node('span',phrase.status,'badge ' + (phrase.status === 'approved' ? 'approved' : 'draft')),document.createTextNode(' ')); button('Undo','pending'); }
+      const cell = (title, value) => { const e = node('td',value); e.dataset.label = title; return e; };
+      row.append(text,cell('Label',phrase.attribute || phrase.role),cell('Value',phrase.normalized_value || '(no value)'),
+                 cell('Request',phrase.request_type || ''),cell('Queries',String(phrase.queries)),decision);
+      target.append(row);
+    });
+  }
+  async function decidePhrase(phrase, status) {
+    if (dirty || saving) return dictionaryMessage('Save or discard the current query first.',true);
+    const reviewer = $('dictionary-reviewer').value.trim();
+    if (!reviewer) { $('dictionary-reviewer').focus(); return dictionaryMessage('Enter the name of the human reviewer before saving.',true); }
+    $('review-reviewer').value = reviewer;
+    saving = true; controls(); dictionaryMessage('');
+    try {
+      const result = await api('/review-batches/' + encodeURIComponent(batch.id) + '/phrases',{
+        revision:batch.revision, reviewed_by:reviewer, phrases:[{id:phrase.id,status}]
+      });
+      batch = result.batch; $('review-export-result').hidden = true;
+      try { localStorage.setItem('capstone-reviewer',reviewer); } catch (_) { /* Saving works without browser storage. */ }
+      const done = {approved:'Approved', rejected:'Rejected', pending:'Undid the decision on'}[status] + ' “' + phrase.text + '”.';
+      const applied = result.applied;
+      dictionaryMessage([done, applied.approved ? plural(applied.approved, 'more query is', 'more queries are') + ' now approved.' : '',
+                         applied.reverted ? plural(applied.reverted, 'query is', 'queries are') + ' back to pending.' : ''].filter(Boolean).join(' '));
+    } catch(error) { dictionaryMessage(error.message,true); }
+    finally { saving = false; renderCard(); }
+  }
   function renderCard() {
     const current = card();
     selection = null; $('selection-description').textContent = 'Select text in the query to add a missing label or adjust an existing span.';
@@ -115,7 +168,7 @@
     if (queueOption) queueOption.textContent = batch.category_name + ' · ' + batch.id.slice(0,8) + ' · ' + c.eligible + '/' + c.total + ' eligible';
     $('review-progress').textContent = 'Query ' + (index+1) + ' of ' + c.total + ' · ' + decided + ' reviewed · ' + c.eligible + ' eligible · ' + c.pending + ' pending';
     $('review-progress-bar').max = c.total; $('review-progress-bar').value = decided;
-    $('review-status').textContent = current.decision ? current.decision.status + ' · ' + current.decision.reviewed_by : 'Pending human review';
+    $('review-status').textContent = current.decision ? current.decision.status + ' · ' + current.decision.reviewed_by + (current.decision.source === 'dictionary' ? ' · from the dictionary' : '') : 'Pending human review';
     $('ai-suggestions').replaceChildren(node('p','Original AI suggestions · provisional until you approve','notice'));
     describeLabels($('ai-suggestions'),current.ai_labels || []);
     if (current.suggestion_error) $('ai-suggestions').append(node('p',current.suggestion_error,'error-text'));
@@ -125,12 +178,12 @@
     details('Original AI annotation details',current.ai_rows || current.original_suggestion || current.ai_labels || []);
     details('Saved human decision history',current.history || []);
     $('review-downloads').replaceChildren(safeLink(batch.original_workbook,'Download original AI workbook'));
-    renderLabels(); renderHighlights();
+    renderLabels(); renderHighlights(); renderDictionary();
     saveState(current.decision ? 'Saved locally · ' + new Date(current.decision.reviewed_at * 1000).toLocaleString() : 'Loaded · no human decision saved');
     controls();
   }
   async function loadBatch(id) {
-    if (!id) { batch = null; $('review-card').hidden = true; return; }
+    if (!id) { batch = null; $('review-card').hidden = true; $('review-dictionary-summary').hidden = true; if ($('dictionary-dialog').open) $('dictionary-dialog').close(); return; }
     saving = true; controls(); $('review-export-result').hidden = true; saveState('Loading review queue…');
     try {
       batch = await api('/review-batches/' + encodeURIComponent(id));
@@ -215,7 +268,9 @@
       const result = await api('/categories/' + encodeURIComponent($('review-category').value) + '/reviewed',new FormData(event.target));
       await refreshBatches(result.batches[0].id);
       message('AI suggestions imported as provisional. No query is training eligible until you save a human decision.');
-      $('ai-workbooks').value = '';
+      $('ai-workbooks').value = ''; $('original-workbook').value = ''; originalChanged();
+      state = await api('/state'); generationOptions();
+      saving = false; openDictionary();
     } catch(error) { message(error.message,true); }
     finally { saving = false; controls(); button.disabled = false; }
   });
@@ -226,6 +281,20 @@
   $('next-query').addEventListener('click',() => { if (!dirty && !saving && index < batch.cards.length-1) { index++; renderCard(); $('review-card').scrollIntoView({block:'start'}); } });
   $('pending-query').addEventListener('click',() => { if (!dirty && !saving) { const found = batch.cards.findIndex(c => !c.decision); if (found >= 0) { index = found; renderCard(); $('review-card').scrollIntoView({block:'start'}); } } });
   $('discard-review').addEventListener('click',() => { clearDraft(); renderCard(); });
+  $('dictionary-undecided').addEventListener('change',() => { renderDictionary(); controls(); });
+  $('open-dictionary').addEventListener('click',openDictionary);
+  $('close-dictionary').addEventListener('click',() => $('dictionary-dialog').close());
+  $('dictionary-dialog').addEventListener('close',() => {
+    const found = batch ? batch.cards.findIndex(c => !c.decision) : -1;
+    if (found >= 0 && !dirty && !saving) { index = found; renderCard(); }
+    if (batch) message(plural(batch.counts.pending, 'query is', 'queries are') + ' left to review one by one.');
+    $('review-card').scrollIntoView({block:'start'});
+  });
+  function originalChanged() {
+    const uploading = !!$('original-workbook').value;
+    $('review-generation').disabled = uploading; $('review-generation').required = !uploading;
+  }
+  $('original-workbook').addEventListener('change',originalChanged);
   document.querySelectorAll('[data-review-status]').forEach(b => b.addEventListener('click',() => save(b.dataset.reviewStatus)));
   function captureSelection() {
     const selected = window.getSelection(), raw = $('raw-review-query');
