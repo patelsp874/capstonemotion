@@ -2,7 +2,7 @@
 
 The primary demo uses the original glove DistilBERT model with category-specific catalog rules, normalization, units, fuzzy matching and fallbacks. Ball Bearings uses its existing catalog and designation rules; no bearing NER model is bundled in the starting project.
 
-On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click **Start Hybrid Demo.bat**. On Linux, run `python3 app/launch.py`. The model weights are too large for git, so get the weights archive from a teammate and install it as described in [docs/hybrid/README.md](docs/hybrid/README.md#model-weights).
+On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click **Start Hybrid Demo.bat**. On Linux, run `python3 app/launch.py`. The model weights are too large for git, so get the weights archive from a teammate and install it as described in [docs/hybrid/README.md](docs/hybrid/README.md#model-weights). To skip the weights and use a model service that runs elsewhere, set `CAPSTONE_MODEL_URL` in `app/.env` as described in [Cloud model instead of weights](docs/hybrid/README.md#cloud-model-instead-of-weights).
 
 The launcher creates `.venv`, installs dependencies, checks the weights, builds the runtime, finds a free port from 8082 and opens http://127.0.0.1:8082/demo. The first start takes several minutes. Later starts take under a minute. If it says "Already running", it just opens the page.
 

@@ -29,6 +29,17 @@ To share your weights, zip the `ner` folder in `app/app/extractor/derived/<famil
 
 The `cross-platform` GitHub job runs the tests and launchers on Windows and Mac. It has no weights, so it skips `legacy_tests`.
 
+### Cloud model instead of weights
+
+A computer without weights can use a model service that runs somewhere else. Copy `app/.env.example` to `app/.env`, set `CAPSTONE_MODEL_URL` to the service address, and start the app as usual. The launcher reads `app/.env` and skips the weights check.
+
+- A category uses the weights on this computer when they are installed, and the cloud model only when they are not.
+- `CAPSTONE_MODEL_TOKEN` is sent as `Authorization: Bearer` when the service asks for a token. `HF_TOKEN` is sent only to a Hugging Face Space address (`*.hf.space`).
+- The first query after the service has been asleep waits up to two minutes for it to wake. If it does not answer, the app uses the catalog only, marks the query for review, and shows "cloud model not reachable" on the Try a query page. It tries the service again a minute later.
+- Training a model in the app still needs the weights on that computer.
+
+The service is in `deploy/model-space/`. See [the dev environment report](dev-environment-research.md#7-cloud-model-service) for where it can run.
+
 To install an archive you were given instead, run this from `app/`, once for each family:
 
 ```sh

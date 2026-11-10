@@ -11,6 +11,7 @@ from copy import deepcopy
 import gc
 import hashlib
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -116,6 +117,9 @@ def checkpoint_for(item, config, registry, settings):
         path = settings["families"][entry["id"]].get("ner_path")
         if path:
             return Path(config["parent_runtime"]) / path, "parent encoder transfer; new category head"
+    if os.environ.get("CAPSTONE_MODEL_URL", "").strip():
+        raise ValueError(f"{item['name']}: training needs the model weights on this computer, and this app is using "
+                         "the cloud model service. Install the weights with app.extractor.install_weights, restart, then train")
     raise ValueError(f"{item['name']}: provide a local --initial-model checkpoint before training")
 
 

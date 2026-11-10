@@ -69,6 +69,7 @@
     if (h.status !== "ok") throw new Error(h.error || "unavailable");
     $("engine").innerHTML = "";
     $("engine").append("Engine: ", el("b", "", h.backend === "hybrid" ? "Hybrid extractor" : "Category-first model"), " · " + h.categories.length + " categories");
+    if (h.model_service) $("engine").append(h.model_service.status === "ok" ? " · cloud model" : " · cloud model not reachable, using the catalog only");
     }).catch(function () {
       $("engine").textContent = "Extractor not reachable";
     });

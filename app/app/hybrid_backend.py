@@ -147,14 +147,27 @@ class HybridBackend:
 
     def health(self):
         registry = self.bundle()
-        return {"status": "ok", "backend": "hybrid", "model": any(self._models.values()),
-                "categories": [item["name"] for item in registry["categories"]],
-                "category_models": {item["name"]: self._models[item["id"]]
-                                    for item in registry["categories"]},
-                "category_modes": {item["name"]: "DistilBERT + catalog" if self._models[item["id"]]
-                                   else "catalog fallback" for item in registry["categories"]},
-                "reviewed_queries": registry.get("reviewed_queries"),
-                "provenance": registry.get("provenance", {}), "score_note": SCORE_NOTE}
+        from .extractor import extract_ner
+        from .extractor.train import use_runtime
+
+        with use_runtime(self._config_path):
+            cloud = {identity for identity, local in self._models.items()
+                     if not local and extract_ner.available(identity)}
+        service = extract_ner.remote_status()
+        result = {"status": "ok", "backend": "hybrid", "model": bool(cloud) or any(self._models.values()),
+                  "categories": [item["name"] for item in registry["categories"]],
+                  "category_models": {item["name"]: self._models[item["id"]] or item["id"] in cloud
+                                      for item in registry["categories"]},
+                  "category_modes": {item["name"]: "DistilBERT + catalog" if self._models[item["id"]]
+                                     else "cloud DistilBERT + catalog" if item["id"] in cloud
+                                     else "catalog fallback" for item in registry["categories"]},
+                  "reviewed_queries": registry.get("reviewed_queries"),
+                  "provenance": registry.get("provenance", {}), "score_note": SCORE_NOTE}
+        if service:
+            service["training"] = ("Training needs the model weights on this computer. Categories served by "
+                                   "the cloud model cannot be retrained until their weights are installed.")
+            result["model_service"] = service
+        return result
 
     def predict(self, query):
         registry = self.bundle()

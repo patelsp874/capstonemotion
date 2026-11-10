@@ -6,6 +6,7 @@ import argparse
 from collections import defaultdict
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -122,7 +123,7 @@ def prepare(source, output):
                         raise ValueError(f"incomplete declared model for {display_name}: {required}")
                 shutil.copytree(ner, destination / "ner")
                 settings["ner_path"] = f"derived/{name}/ner"
-            elif name == "gloves" or settings.get("ner_path"):
+            elif (name == "gloves" or settings.get("ner_path")) and not os.environ.get("CAPSTONE_MODEL_URL", "").strip():
                 raise ValueError(f"configured historical model is missing for {display_name}")
             else:
                 settings["ner_path"] = None

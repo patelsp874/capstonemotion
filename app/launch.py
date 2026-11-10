@@ -24,6 +24,8 @@ BUILD_SCRIPT = APP / "scripts" / "prepare_hybrid.py"
 RUNTIME = "instance/hybrid-demo"
 STORAGE = "instance/hybrid-workflow"
 PORT_FILE = "instance/demo-port"
+ENV_FILE = APP / ".env"
+MODEL_URL = "CAPSTONE_MODEL_URL"
 MINIMUM_PYTHON = (3, 12)
 NEWEST_PYTHON = (3, 14)
 NEWEST_WINDOWS_ARM_PYTHON = (3, 13)
@@ -157,13 +159,38 @@ def model_file(family, derived=None):
                  if (derived / folder / "model.safetensors").is_file()), None)
 
 
+def load_environment(path=None):
+    path = path or ENV_FILE
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, separator, value = line.strip().partition("=")
+        name, value = name.strip(), value.strip()
+        if not separator or not name or name.startswith("#"):
+            continue
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ.setdefault(name, value)
+
+
+def model_url():
+    return os.environ.get(MODEL_URL, "").strip()
+
+
 def check_weights(python):
+    if not model_file("gloves") and model_url():
+        print("Using the cloud model service at %s for categories without weights on this computer." % model_url(), flush=True)
+        return
     if not model_file("gloves"):
         raise CannotStart(
             "The glove model weights are missing. They are too large for git, so get the weights archive from a teammate, then run:\n\n"
             "    cd \"%s\"\n    \"%s\" -m app.extractor.install_weights ARCHIVE --family gloves\n\n"
-            "Do the same with --family bearings for the bearing weights, then start again." % (APP, python))
-    if not model_file("bearings"):
+            "Do the same with --family bearings for the bearing weights, then start again.\n\n"
+            "To use the cloud model service instead of weights on this computer, add this line to %s and start again:\n\n"
+            "    %s=https://the-model-service-address" % (APP, python, ENV_FILE, MODEL_URL))
+    if not model_file("bearings") and model_url():
+        print("Ball bearings use the cloud model service at %s." % model_url(), flush=True)
+    elif not model_file("bearings"):
         print("Warning: no bearing model weights, so ball bearings use the catalog only.", flush=True)
 
 
@@ -314,6 +341,7 @@ def main():
     parser.add_argument("--port", type=int, default=FIRST_PORT)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
+    load_environment()
     try:
         return start(args.port, not args.no_browser)
     except CannotStart as problem:
