@@ -139,9 +139,7 @@
     var assertions = (data.extractions || []).map(function (e) { return assertion(e, true); })
       .concat((data.review_candidates || []).filter(function (e) { return e.start != null; })
         .map(function (e) { return assertion(e, false); }));
-    var roles = [];
 
-    var fam = { name: data.category };
     var line = $("family");
     line.innerHTML = "";
     line.append("Category: ", el("b", data.category ? "" : "undefined", data.category || "Uncertain"));
@@ -159,7 +157,6 @@
 
     // Parsed query: split the query at every span boundary.
     var marks = assertions.map(function (a) { return { start: a.span[0], end: a.span[1], a: a }; })
-      .concat(roles.map(function (r) { return { start: r.span[0], end: r.span[1], role: r }; }))
       .sort(function (x, y) { return x.start - y.start; });
 
     var parsed = $("parsed");
@@ -179,16 +176,11 @@
       var seg = el("span", "seg");
       seg.style.setProperty("--i", i++);
       seg.appendChild(el("span", "word", q.slice(m.start, m.end).join("")));
-      if (m.a) {
-        var top = m.a.candidates[0];
-        seg.classList.add("hit", m.a.status);
-        if (m.a.op === "ne") seg.classList.add("ne");
-        seg.style.setProperty("--c", color(top.attribute));
-        seg.appendChild(el("span", "tag", (m.a.op === "ne" ? "Not " : "") + prettyAttr(top.attribute)));
-      } else {
-        seg.classList.add("role");
-        seg.appendChild(el("span", "tag", prettyRole(m.role.role)));
-      }
+      var top = m.a.candidates[0];
+      seg.classList.add("hit", m.a.status);
+      if (m.a.op === "ne") seg.classList.add("ne");
+      seg.style.setProperty("--c", color(top.attribute));
+      seg.appendChild(el("span", "tag", (m.a.op === "ne" ? "Not " : "") + prettyAttr(top.attribute)));
       parsed.appendChild(seg);
       pos = m.end;
     });
@@ -210,7 +202,7 @@
 
       tr.appendChild(el("td", "", "\u201C" + a.text + "\u201D"));
       tr.appendChild(el("td")).appendChild(
-        el("span", "product" + (a.family === fam.name ? " main" : ""), a.family || ""));
+        el("span", "product" + (a.family === data.category ? " main" : ""), a.family || ""));
 
       var attrTd = el("td");
       var sw = el("span", "swatch");
