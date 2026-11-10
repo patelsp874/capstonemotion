@@ -7,11 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from query_pipeline.workbooks import query_key
-
-
-def query_digest(query):
-    return hashlib.sha256(query_key(query).encode()).hexdigest()
+from .hybrid_training import query_digest
 
 
 def prf(truth, predicted):

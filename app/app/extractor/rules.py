@@ -1,7 +1,6 @@
 """Extract attribute assertions from a free-text query. spaCy PhraseMatcher over the artifact."""
 import bisect
 import json
-import math
 import re
 import sys
 import threading
@@ -198,14 +197,6 @@ class Rules:
                 negated.add(start)
                 cursor, previous_key = end, key
         return negated
-
-    def _support(self, total):
-        """Confidence ceiling: how much evidence stands behind a form at all."""
-        saturation = math.log10(self.scoring["evidence_saturates_at"])
-        reached = min(1.0, math.log10(1 + total) / saturation)
-        return min(self.scoring["confidence_ceiling"],
-                   self.scoring["confidence_floor"] + self.scoring["confidence_span"] * reached)
-
 
     def _same_measurement(self, quantity):
         if not self.cfg["measure_matching"]:

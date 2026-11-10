@@ -7,7 +7,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
 from .gold import load_gold, ner_dir
-from .train import cli_family, load_config
+from .train import load_config
 
 
 def bio_labels(labels):

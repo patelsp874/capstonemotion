@@ -1,25 +1,17 @@
 """Validated, immutable serving bundles for the catalog-backed DistilBERT hybrid."""
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from threading import Lock
 
 from .category_backend import RuntimeUnavailable, _inside
+from .workflow_store import digest as file_digest
 
 SCORE_NOTE = "Model and catalog scores are evidence scores; calibration does not establish held-out accuracy."
 REQUESTS = {"eq": "Wanted", "ne": "Excluded", "ge": "At least", "le": "At most",
             "gt": "More than", "lt": "Less than", "between": "Between"}
 ROLE_NAMES = {"CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}
-
-
-def _digest(path):
-    sha = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            sha.update(block)
-    return sha.hexdigest()
 
 
 class HybridBackend:
@@ -44,7 +36,7 @@ class HybridBackend:
             raise ValueError("hybrid runtime needs a complete file checksum inventory")
         for relative, digest in files.items():
             path = _inside(root, relative)
-            if not isinstance(digest, str) or _digest(path) != digest:
+            if not isinstance(digest, str) or file_digest(path) != digest:
                 raise ValueError(f"runtime checksum mismatch: {relative}")
         config_path = _inside(root, registry.get("config_path"))
         if config_path.relative_to(root).as_posix() not in files:
@@ -119,7 +111,7 @@ class HybridBackend:
                     directory = ner_dir(cfg).resolve()
                     if not directory.is_relative_to(root):
                         raise ValueError("model directory must stay inside the runtime")
-                    for name in ("config.json", "tokenizer.json", "model.safetensors"):
+                    for name in extract_ner.MODEL_FILES:
                         required(directory / name)
                     if not extract_ner.available(identity):
                         raise ValueError(f"declared DistilBERT for {entry['name']} cannot load its dependencies or files")

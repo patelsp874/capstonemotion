@@ -21,10 +21,11 @@ import time
 
 from query_pipeline.workbooks import ROLES, human_reviewer, load_dictionary, query_key
 
+from .hybrid_backend import ROLE_NAMES
 from .workflow_store import digest
 
 IDENTITY_SLUG_LENGTH = 24
-ROLE_ALIASES = {**{role: role for role in ROLES}, "CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}
+ROLE_ALIASES = {**{role: role for role in ROLES}, **ROLE_NAMES}
 
 
 def write_json(path, value):
