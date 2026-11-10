@@ -38,7 +38,7 @@ A computer without weights can use a model service that runs somewhere else. Cop
 - The first query after the service has been asleep waits up to two minutes for it to wake. If it does not answer, the app uses the catalog only, marks the query for review, and shows "cloud model not reachable" on the Try a query page. It tries the service again a minute later.
 - Training a model in the app still needs the weights on that computer.
 
-The service is in `deploy/model-space/`. See [the dev environment report](dev-environment-research.md#7-cloud-model-service) for where it can run.
+The team's service runs on the private Hugging Face Space `debugbeagle/attributeextractor-model`, so use `CAPSTONE_MODEL_URL=https://debugbeagle-attributeextractor-model.hf.space` and put your own Hugging Face token in `HF_TOKEN`. Your account needs read access to that Space. The service code is in `deploy/model-space/`. See [the dev environment report](dev-environment-research.md#7-cloud-model-service) for where it can run.
 
 To install an archive you were given instead, run this from `app/`, once for each family:
 

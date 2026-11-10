@@ -9,6 +9,7 @@ import json
 from collections import OrderedDict
 from http.client import HTTPException
 import os
+import ssl
 import sys
 import threading
 import time
@@ -27,7 +28,7 @@ COLD_START_SECONDS = float(os.environ.get("CAPSTONE_MODEL_WAIT_SECONDS") or 120)
 REQUEST_SECONDS = 20
 RETRY_PAUSE_SECONDS = 3
 RETRY_AFTER_SECONDS = 60
-MAX_CACHED_RESPONSES = 512
+MAX_CACHED_RESPONSES = 4096
 _REMOTE = {}
 _REMOTE_LOCK = threading.Lock()
 
@@ -66,6 +67,18 @@ def _headers(url):
     return headers
 
 
+def _tls():
+    if "tls" not in _REMOTE:
+        context = ssl.create_default_context()
+        try:
+            import certifi
+            context.load_verify_locations(certifi.where())
+        except (ImportError, OSError):
+            pass
+        _REMOTE["tls"] = context
+    return _REMOTE["tls"]
+
+
 def _call(path, payload=None):
     state = _remote()
     if time.monotonic() < state["retry_at"]:
@@ -76,7 +89,7 @@ def _call(path, payload=None):
     deadline = time.monotonic() + (COLD_START_SECONDS if state["error"] is None else 0)
     while True:
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_SECONDS) as response:
+            with urllib.request.urlopen(request, timeout=REQUEST_SECONDS, context=_tls()) as response:
                 body = json.loads(response.read().decode("utf-8"))
             if not isinstance(body, dict):
                 raise ValueError("unexpected answer")

@@ -173,7 +173,13 @@ Added 2026-11-10. The span models can now run in one place, so laptops and the a
 | Model service memory, both models loaded | n/a | 805 MiB |
 | Runtime bundle size | 573 MB | 0.8 MB |
 
-**Where the service can run.** Nothing is deployed yet; this needs a decision.
+**Deployed 2026-11-10** to the private Hugging Face Space `debugbeagle/attributeextractor-model` (PRO account, free `cpu-basic` hardware, sleeps after 48 hours idle). Its address is `https://debugbeagle-attributeextractor-model.hf.space`. Checked against local weights on the same 453 queries:
+- 451 gave identical results. Two differed by 0.001 in one confidence score, because the Space's processor rounds the model arithmetic slightly differently from an Apple Silicon Mac. No label, value or status changed.
+- A new query takes about 0.15 s per category scored (0.3 s when both gloves and bearings are scored), against 0.04 s with local weights. A repeated query is answered from the app's cache.
+
+The training data (catalogs, search log, annotation workbooks, rules and taxonomy) is in the private dataset repo `debugbeagle/attributeextractor-data`.
+
+**Where else the service can run.**
 
 | Host | Cost | What it needs | Notes |
 | --- | --- | --- | --- |
