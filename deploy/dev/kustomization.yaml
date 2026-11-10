@@ -4,6 +4,7 @@ namespace: motion-dev
 resources:
   - ../../.devops/chart/overlays/dev
   - workflow-storage.yaml
+  - model-service.yaml
 patches:
   - path: deployment-patch.yaml
     target:
@@ -13,3 +14,6 @@ images:
   - name: attributeextractor-weights
     newName: harbor.capstone.uamishub.com/motion/attributeextractor-weights
     newTag: "2026-11-06"
+  - name: attributeextractor-model
+    newName: harbor.capstone.uamishub.com/motion/attributeextractor-model
+    newTag: "2026-11-10"

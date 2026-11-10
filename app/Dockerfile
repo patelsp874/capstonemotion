@@ -46,6 +46,7 @@ WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY wsgi.py ./
 COPY app ./app
+COPY scripts ./scripts
 COPY query_pipeline ./query_pipeline
 COPY annotation_workbook_generator ./annotation_workbook_generator
 

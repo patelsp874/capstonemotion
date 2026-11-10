@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attributeextractor-model
+  labels:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: model
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: attributeextractor
+      app.kubernetes.io/component: model
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: attributeextractor
+        app.kubernetes.io/component: model
+    spec:
+      serviceAccountName: attributeextractor
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: weights
+          image: attributeextractor-weights:latest
+          imagePullPolicy: IfNotPresent
+          command: ["cp", "-R", "/weights/derived/.", "/models/"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      containers:
+        - name: model
+          image: attributeextractor-model:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 7860
+          env:
+            - name: PORT
+              value: "7860"
+            - name: WEIGHTS_DIR
+              value: /models
+            - name: FAMILIES
+              value: gloves,bearings
+            - name: HF_HOME
+              value: /tmp/huggingface
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: attributeextractor-model
+  labels:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: model
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: attributeextractor
+    app.kubernetes.io/component: model
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

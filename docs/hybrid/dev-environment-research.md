@@ -132,10 +132,11 @@ The pipeline already exists: merge to `main`, CI builds the image, `bump-dev` up
 
 Tests: `cd app && python -m pytest -q` passes with 315 passed and 1 skipped. The local launcher is unchanged.
 
-`cross-platform` was **not** changed. Its failures come from GitHub's macOS capacity, and a macOS run on this private repo is billed at 10× minutes. Options for the team:
-- add `concurrency: cancel-in-progress` so quick pushes don't queue several macOS jobs
-- retry the run
-- pin `macos-15` (it must stay arm64, because `launch.py` rejects Intel Macs)
+`cross-platform` was changed on 2026-11-10 (`f6d2ae6`). Its failures come from GitHub's macOS capacity, and a macOS run on this private repo is billed at 10× minutes. The workflow now:
+- cancels an older run of the same branch when a new push arrives, so quick pushes don't queue several macOS jobs
+- pins `macos-15` (it must stay arm64, because `launch.py` rejects Intel Macs)
+- stops a job after 30 minutes instead of 45
+- runs on `devops/dev-environment` as well as `story/cross-platform`, and skips pushes that only touch `docs/` or `deploy/`
 
 ## 6. Questions for the supplier
 
@@ -147,3 +148,41 @@ Tests: `cd app && python -m pytest -q` passes with 315 passed and 1 skipped. The
 6. What is the current Kaniko step memory limit for `motion` (the repro raised it to 24Gi)? Will the memory-safety flags from PR #10 be adopted?
 7. Do pods in `motion-dev` have egress to 443 (needed only for object storage, HF Hub or GitHub at startup)?
 8. Can the SSO in front of `*.dev.capstone.uamishub.com` let teammates and the client in, and can the API be called without a browser?
+9. Can one pod call another inside `motion-dev` (the app calling `http://attributeextractor-model`), or does a NetworkPolicy block it?
+10. Can the build pipeline build a second image, `motion/attributeextractor-model`, from `deploy/model-space/`?
+
+## 7. Cloud model service
+
+Added 2026-11-10. The span models can now run in one place, so laptops and the app pod do not need the weights.
+
+**How it works** (verified by tests and a local run):
+- `deploy/model-space/` is a small Flask service. It loads both DistilBERT models and answers `POST /predict` with the raw token scores. It gets the weights from a folder (`WEIGHTS_DIR`) or from the private Hugging Face repo `debugbeagle/attributeextractor-weights`.
+- When `CAPSTONE_MODEL_URL` is set, the app sends each query to that service for any category that has no weights on the computer. The confidence arithmetic stays in the app, so the results are the same.
+- Categories with weights on the computer keep using them. A model trained in the app is therefore never replaced by the cloud one.
+- The launcher reads `app/.env`, so a laptop needs one line there and no weights.
+- If the service does not answer within two minutes, the app uses the catalog only, marks the query for review and reports `model_service.status: unreachable` in `/api/extract/health`. It tries again after a minute.
+- Training in the app still needs local weights, and the training check says so.
+
+**Measured locally** on 2026-11-10, with the service running on the same Mac:
+
+| | Local weights | Cloud model |
+| --- | --- | --- |
+| Results on 453 real queries from the glove search log and the bearing workbook | baseline | identical on all 453 |
+| App peak memory after 151 queries | 981 MiB | 418 MiB |
+| App ready time (health check) | 3.2 s | 1.4 s |
+| Model service memory, both models loaded | n/a | 805 MiB |
+| Runtime bundle size | 573 MB | 0.8 MB |
+
+**Where the service can run.** Nothing is deployed yet; this needs a decision.
+
+| Host | Cost | What it needs | Notes |
+| --- | --- | --- | --- |
+| Hugging Face private Docker Space | PRO, $9/month | Subscribe, then push `deploy/model-space/` to the Space and set its `HF_TOKEN` secret | Quickest. Sleeps after about 48 hours idle; the app waits up to two minutes for it to wake. Callers send their own Hugging Face token. |
+| Supplier's cluster (`deploy/dev/model-service.yaml`) | $0 | Supplier answers to questions 1, 2, 4, 9 and 10 | Runs next to the app. Weights come from the weights image, so no token and no outside network access. About 1 GiB of memory. |
+| Google Cloud Run | $0 inside the free tier at this usage | A Google Cloud account with billing on, 2 GiB memory, `HF_TOKEN` and `MODEL_TOKEN` as secrets | Shuts down when idle; the first query after that waits for the weights download and model load. |
+
+**Dev overlay in cloud mode** (`deploy/dev/`, rendered in CI):
+- The app pod no longer copies weights. An init container runs `scripts/prepare_hybrid.py` from the app image and writes the 0.8 MB catalog runtime into an `emptyDir`.
+- For that, the app image now includes the derived catalog rules (1.1 MB of JSON already in git) and `scripts/prepare_hybrid.py`. It still excludes raw catalogs and every `ner/` folder.
+- App resources drop to 512Mi requested and 1Gi limit. The model service asks for 1Gi and is limited to 2Gi.
+- The weights image and its init container moved to the model service pod.

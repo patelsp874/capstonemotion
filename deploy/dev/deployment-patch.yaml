@@ -11,17 +11,23 @@ spec:
         fsGroup: 65532
         fsGroupChangePolicy: OnRootMismatch
       initContainers:
-        - name: weights
-          image: attributeextractor-weights:latest
+        - name: runtime
+          image: attributeextractor-app:latest
           imagePullPolicy: IfNotPresent
-          command: ["cp", "-R", "/weights/.", "/runtime/"]
+          command:
+            - sh
+            - -c
+            - test -f /runtime/hybrid-demo/runtime.json || python scripts/prepare_hybrid.py --source /app --output /runtime/hybrid-demo
+          env:
+            - name: CAPSTONE_MODEL_URL
+              value: http://attributeextractor-model
           resources:
             requests:
               cpu: 50m
-              memory: 32Mi
+              memory: 128Mi
             limits:
               cpu: 500m
-              memory: 128Mi
+              memory: 256Mi
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532
@@ -39,6 +45,8 @@ spec:
           env:
             - name: WEB_CONCURRENCY
               value: "1"
+            - name: CAPSTONE_MODEL_URL
+              value: http://attributeextractor-model
             - name: CAPSTONE_RUNTIME_DIR
               value: /app/instance/hybrid-demo
             - name: CAPSTONE_STORAGE_DIR
@@ -51,11 +59,11 @@ spec:
               value: "false"
           resources:
             requests:
-              cpu: 500m
-              memory: 1536Mi
+              cpu: 250m
+              memory: 512Mi
             limits:
-              cpu: "2"
-              memory: 3Gi
+              cpu: "1"
+              memory: 1Gi
           startupProbe:
             httpGet:
               path: /healthz
@@ -64,14 +72,14 @@ spec:
             failureThreshold: 60
           volumeMounts:
             - name: runtime
-              mountPath: /app/instance/hybrid-demo
+              mountPath: /app/instance
               readOnly: true
             - name: workflow
               mountPath: /var/lib/attributeextractor
       volumes:
         - name: runtime
           emptyDir:
-            sizeLimit: 1Gi
+            sizeLimit: 64Mi
         - name: workflow
           persistentVolumeClaim:
             claimName: attributeextractor-workflow
