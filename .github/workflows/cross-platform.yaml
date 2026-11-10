@@ -2,20 +2,25 @@ name: cross-platform
 
 on:
   push:
-    branches: [story/cross-platform]
+    branches: [story/cross-platform, devops/dev-environment]
+    paths-ignore: ["docs/**", "deploy/**"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: cross-platform-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
