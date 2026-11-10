@@ -121,7 +121,7 @@ def prepare(source, output):
                 for required in ("config.json", "tokenizer.json", "model.safetensors"):
                     if not (ner / required).is_file():
                         raise ValueError(f"incomplete declared model for {display_name}: {required}")
-                shutil.copytree(ner, destination / "ner")
+                shutil.copytree(ner, destination / "ner", ignore=shutil.ignore_patterns("*.onnx"))
                 settings["ner_path"] = f"derived/{name}/ner"
             elif (name == "gloves" or settings.get("ner_path")) and not os.environ.get("CAPSTONE_MODEL_URL", "").strip():
                 raise ValueError(f"configured historical model is missing for {display_name}")
