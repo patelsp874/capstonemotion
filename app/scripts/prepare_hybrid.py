@@ -117,13 +117,15 @@ def prepare(source, output):
             # model for arbitrary newly configured product categories.
             if not ner.is_dir() and name == "gloves":
                 ner = extractor / "derived/ner"
-            if ner.is_dir():
-                for required in ("config.json", "tokenizer.json", "model.safetensors"):
-                    if not (ner / required).is_file():
-                        raise ValueError(f"incomplete declared model for {display_name}: {required}")
+            remote = bool(os.environ.get("CAPSTONE_MODEL_URL", "").strip())
+            missing = [required for required in ("config.json", "tokenizer.json", "model.safetensors")
+                       if not (ner / required).is_file()]
+            if ner.is_dir() and missing and not remote:
+                raise ValueError(f"incomplete declared model for {display_name}: {missing[0]}")
+            if ner.is_dir() and not missing:
                 shutil.copytree(ner, destination / "ner", ignore=shutil.ignore_patterns("*.onnx"))
                 settings["ner_path"] = f"derived/{name}/ner"
-            elif (name == "gloves" or settings.get("ner_path")) and not os.environ.get("CAPSTONE_MODEL_URL", "").strip():
+            elif (name == "gloves" or settings.get("ner_path")) and not remote:
                 raise ValueError(f"configured historical model is missing for {display_name}")
             else:
                 settings["ner_path"] = None

@@ -208,10 +208,14 @@ def test_a_stopped_service_is_reported_without_waiting(tmp_path, monkeypatch, se
 
 def test_the_runtime_is_prepared_without_weights_for_the_cloud_model(tmp_path, monkeypatch):
     source = preparation_source(tmp_path)
-    shutil.rmtree(source / "app/app/extractor/derived/ner")
+    (source / "app/app/extractor/derived/ner/model.safetensors").unlink()
+    with pytest.raises(ValueError, match="incomplete declared model for Gloves: model.safetensors"):
+        prepare(source, tmp_path / "local")
     monkeypatch.setenv("CAPSTONE_MODEL_URL", "https://model.example")
-    report = prepare(source, tmp_path / "runtime")
-    assert report["models"] == {"Gloves": False, "Ball Bearings": False}
+    assert prepare(source, tmp_path / "tokenizer-only")["models"] == {"Gloves": False, "Ball Bearings": False}
+    assert not (tmp_path / "tokenizer-only/derived/gloves/ner").exists()
+    shutil.rmtree(source / "app/app/extractor/derived/ner")
+    assert prepare(source, tmp_path / "no-folder")["models"] == {"Gloves": False, "Ball Bearings": False}
 
 
 def test_training_explains_that_it_needs_local_weights(monkeypatch):
