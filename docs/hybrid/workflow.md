@@ -2,8 +2,8 @@
 
 Use **Create workbook**, **Review attributes**, **Review AI annotations**, and **Train extractor** beside the demo. Catalogue product facts and optional add-to-cart matches are reviewer evidence only. The model prediction input remains the raw query.
 
-1. Create/select a category and upload its catalogue and queries, plus optional ATC pairs. Generate the existing blank workbook.
-2. Review every catalogue field on **Review attributes**, then approve the map with a human reviewer name. Approval rebuilds a blank workbook with approved attribute names. Download that version and have your chosen AI fill its existing annotation fields. Keep source query text, query IDs, token text and offsets unchanged.
+1. On **Create workbook**, choose **Start a new category**. Two pop-ups follow: name the category, then upload its catalogue and search queries, plus optional add-to-cart pairs. **Next: match attributes** saves them and opens **Review attributes** with the catalogue loaded. Categories already started are continued on **Review attributes** or **Review AI annotations**, not here. **Back** in the second pop-up returns to the name, and changing it renames the category. Each chosen file has **Remove file**. If the query column isn’t detected, the pop-up asks for its name.
+2. On **Review attributes**, choose **Download fields for the AI**, ask your AI to fill in a decision and attribute name for every field, and **Upload the AI’s map** (the same JSON, or a CSV with `source`, `decision`, `attribute` and optional `split_rules` as `value=Attribute; value=Attribute`). Its decisions become your draft. **Use the suggested names for undecided fields** does the same without an AI. Check the **Attribute map**, which shows each attribute with the fields that feed it: rename an attribute to change it everywhere, **Remove** a field to ignore it, **Restore** an ignored one, or **Edit** to open its full card in a pop-up. **Undo** reverses the last rename, remove, restore, edit, suggested names or AI map, and **Find an attribute or field** filters the map. **Back to catalogue and queries** re-uploads the inputs. Approve stays disabled until every field has a decision, a name is entered and the box is ticked. Fields are sorted by how full they are, shown as a percentage of catalogue rows, and the AI file asks the AI to weigh coverage over column names. Then approve the map with a human reviewer name. Approval gives the one download you need, **Download workbook for AI review**. The draft workbook made in step 1 is only used for attribute matching and is listed under **Drafts used for attribute matching**. Approval rebuilds a blank workbook with approved attribute names. Download that version and have your chosen AI fill its existing annotation fields. Keep source query text, query IDs, token text and offsets unchanged.
 3. Open **Review AI annotations**, expand **Import an AI-filled workbook**, select its category and the exact saved generated workbook, and upload the AI-filled XLSX. Import validates every query’s source against the generated original. Uploaded training flags, completion flags and annotator names are ignored. All imported queries start pending with zero training eligibility.
 4. Enter the human reviewer name and inspect one query at a time. Original AI suggestions stay visible and provisional. Edit the label type, approved attribute, normalized value and request type; remove an incorrect label; select exact text in the raw query to add a missing label or change a span. Catalogue/SKU context and the original AI rows are available in expandable details. Save with **Approve / save corrections**, **No attributes**, **Unsure**, or **Skip**. Saving advances to the next card. Previous/Next and First pending help navigate; unsaved changes must be saved or discarded before navigation. Reloading restores saved decisions.
 5. **No attributes** explicitly approves an empty annotation, teaching background words. It clears every label, including role labels. Pending, unsure and skipped queries never enter training. Original AI workbook, parsed AI rows and each human decision revision remain separate in the existing local SQLite/file store. This is an audit trail with human attestation, without authenticated identity.
@@ -42,7 +42,7 @@ Not kept after a reload: chosen files, which browsers do not allow, the checked 
 
 Each person reviews their own category on their own laptop, then the team trains one model from all of the reviews. Weights are not merged.
 
-1. On **Review AI annotations**, choose **Export for the team**. Only approved and explicitly empty queries are included. Exporting the same batch again replaces its earlier export.
+1. On **Saved files**, choose **Export for the team** beside the review queue, or use it on **Review AI annotations**. Only approved and explicitly empty queries are included. Exporting the same batch again replaces its earlier export.
 2. Share the export in one of two ways:
    - **Push:** the app saves it to `app/review_exports/<category>/<batch>/`, which git tracks. Commit and push that folder.
    - **Send:** download the zip and send it. The receiver unzips it inside `app/review_exports/`.
@@ -71,9 +71,9 @@ Open problems are in [confidence-issues.md](confidence-issues.md).
 The same approved map can be produced with:
 
 ```sh
-python -m annotation_workbook_generator profile --catalog catalog.xlsx --category 'New Category' --output decisions.json
+python -m annotation_workbook_generator profile --catalog catalog.xlsx --category "New Category" --output decisions.json
 # A human edits and reviews every decision in decisions.json.
-python -m annotation_workbook_generator approve --catalog catalog.xlsx --decisions decisions.json --reviewed-by 'Human Reviewer' --confirm-reviewed --output-dir approved-v1
+python -m annotation_workbook_generator approve --catalog catalog.xlsx --decisions decisions.json --reviewed-by "Human Reviewer" --confirm-reviewed --output-dir approved-v1
 ```
 
 New CLI approvals record the same confirmation metadata as the pages. An old file merely named “approved” with no reviewer/confirmation/date is not silently promoted to a fresh human map approval.

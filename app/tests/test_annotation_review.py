@@ -137,7 +137,7 @@ def test_decisions_reject_invalid_metadata_spans_and_stale_saves(reviewer):
 
 def test_dictionary_values_and_exact_unicode_spans(tmp_path):
     dictionary = tmp_path / 'dictionary.json'
-    dictionary.write_text(json.dumps({'attributes':[{'name':'Color','aliases':['colour'],'values':[{'canonical':'Blue','aliases':['azure']},{'canonical':'Red'}]}]}))
+    dictionary.write_text(json.dumps({'attributes':[{'name':'Color','aliases':['colour'],'values':[{'canonical':'Blue','aliases':['azure']},{'canonical':'Red'}]}]}), encoding="utf-8")
     label = {'start':2,'end':6,'role':'ATTRIBUTE','attribute':'colour','normalized_value':'azure','request_type':'Wanted'}
     rows, labels = serialize_labels('😀 blue gloves',[label],dictionary)
     assert labels[0]['text'] == 'blue' and labels[0]['attribute'] == 'Color' and labels[0]['normalized_value'] == 'Blue'

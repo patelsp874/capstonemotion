@@ -156,7 +156,7 @@ def test_invalid_reviewed_uploads_fail_before_training(managed, defect, message)
     assert managed.get("/api/workflow/state").json["categories"][0]["reviewed"] == []
     storage = Store(storage_root(managed.application))
     with storage.transaction(write=False) as connection:
-        assert {str(path.relative_to(storage.root)) for path in (storage.root / "files").iterdir()} == {record["path"] for record in storage.all(connection, "file")}
+        assert {path.relative_to(storage.root).as_posix() for path in (storage.root / "files").iterdir()} == {record["path"] for record in storage.all(connection, "file")}
 
 
 def test_blank_draft_is_zero_eligible_and_bad_selection_is_actionable(managed):
@@ -222,8 +222,8 @@ def test_synthetic_end_to_end_background_train_activation_and_worker_reload(mana
         invalid = {**candidate, "id": "bad-candidate", "runtime": "jobs/bad-candidate/runtime"}
         shutil.copytree(storage.root / candidate["runtime"], storage.root / invalid["runtime"])
         import json
-        registry = json.loads((storage.root / invalid["runtime"] / "runtime.json").read_text())
-        (storage.root / invalid["runtime"] / registry["categories"][0]["dictionary"]).write_text('["Tampered"]')
+        registry = json.loads((storage.root / invalid["runtime"] / "runtime.json").read_text(encoding="utf-8"))
+        (storage.root / invalid["runtime"] / registry["categories"][0]["dictionary"]).write_text('["Tampered"]', encoding="utf-8")
         storage.put(connection, "job", invalid)
     assert post(managed, "/jobs/bad-candidate/activate", json={"confirm_categories": job["categories"]}).status_code == 400
     assert managed.post("/api/extract", json={"query": "blue synthetic gloves"}).status_code == 200

@@ -21,7 +21,7 @@ def fitted(bias=8.0, family='same'):
 def calibrated_runtime(root, bias=8):
     seed(root)
     path = root / 'extractor.json'
-    config = json.loads(path.read_text())
+    config = json.loads(path.read_text(encoding="utf-8"))
     config['calibration'] = {'path': 'calibration.json', 'probability_clip': .001}
     write_json(path, config)
     write_json(root / 'derived/same/calibration.json', fitted(bias))
@@ -32,7 +32,7 @@ def calibrated_runtime(root, bias=8):
 def test_legacy_runtime_without_calibration_settings_keeps_working(tmp_path):
     root = seed(tmp_path)
     path = root / 'extractor.json'
-    config = json.loads(path.read_text())
+    config = json.loads(path.read_text(encoding="utf-8"))
     config.pop('calibration', None)
     write_json(path, config)
     refresh_inventory(root)
@@ -66,7 +66,7 @@ def test_status_comes_from_the_score_whatever_the_signals(guard):
 def test_a_corrected_typo_reaches_extractions_on_its_score(tmp_path):
     root = calibrated_runtime(tmp_path)
     path = root / 'derived/same/model.json'
-    model = json.loads(path.read_text())
+    model = json.loads(path.read_text(encoding="utf-8"))
     model['forms']['crimson'] = {'display': 'Crimson', 'attrs': {'Color': 100}}
     write_json(path, model)
     refresh_inventory(root)
@@ -80,7 +80,7 @@ def test_a_corrected_typo_reaches_extractions_on_its_score(tmp_path):
 def test_fuzzy_matching_never_changes_digits(tmp_path, query, repaired):
     root = calibrated_runtime(tmp_path)
     path = root / 'derived/same/model.json'
-    model = json.loads(path.read_text())
+    model = json.loads(path.read_text(encoding="utf-8"))
     model['forms']['18 mil'] = {'display': '18 mil', 'attrs': {'Thickness': 9}}
     write_json(path, model)
     refresh_inventory(root)
@@ -100,7 +100,7 @@ def test_calibration_does_not_reapprove_conflicting_reviewed_values():
 def test_high_calibration_retains_exact_partial_prediction_for_review(tmp_path, monkeypatch, predicted_role):
     root = calibrated_runtime(tmp_path)
     path = root / 'derived/same/model.json'
-    model = json.loads(path.read_text())
+    model = json.loads(path.read_text(encoding="utf-8"))
     model['forms']['coated'] = {'display': 'Coated', 'attrs': {'Color': 100}}
     write_json(path, model)
     refresh_inventory(root)
@@ -120,7 +120,7 @@ def test_high_calibration_retains_exact_partial_prediction_for_review(tmp_path, 
 def test_unit_typo_uses_current_runtime_units_and_retains_edit_signals(tmp_path):
     root = calibrated_runtime(tmp_path)
     config_path = root / 'extractor.json'
-    config = json.loads(config_path.read_text())
+    config = json.loads(config_path.read_text(encoding="utf-8"))
     config['language']['unit_spellings'] = {'volts': 'v', 'v': 'v'}
     config['language']['unit_bases']['v'] = ['v', 1]
     write_json(config_path, config)
@@ -134,13 +134,13 @@ def test_unit_typo_uses_current_runtime_units_and_retains_edit_signals(tmp_path)
 def test_preparation_copies_configured_calibration_and_fingerprints_it(tmp_path):
     source = preparation_source(tmp_path)
     path = source / 'app/app/extractor/config.json'
-    config = json.loads(path.read_text())
+    config = json.loads(path.read_text(encoding="utf-8"))
     config['calibration'] = {'path': 'calibration.json'}
     write_json(path, config)
     write_json(source / 'app/app/extractor/derived/gloves/calibration.json', fitted(family='gloves'))
     output = tmp_path / 'prepared'
     prepare(source, output)
-    registry = json.loads((output / 'runtime.json').read_text())
+    registry = json.loads((output / 'runtime.json').read_text(encoding="utf-8"))
     assert 'derived/gloves/calibration.json' in registry['files']
     assert not (output / 'derived/bearings/calibration.json').exists()
 
@@ -148,7 +148,7 @@ def test_preparation_copies_configured_calibration_and_fingerprints_it(tmp_path)
 def test_disabled_or_foreign_calibration_is_never_selected(tmp_path):
     root = calibrated_runtime(tmp_path)
     config_path = root / 'extractor.json'
-    config = json.loads(config_path.read_text())
+    config = json.loads(config_path.read_text(encoding="utf-8"))
     write_json(root / 'derived/same/calibration.json', fitted(family='different'))
     with use_runtime(config_path):
         assert extract_hybrid.engine('same').rules.calibrator.fitted is None

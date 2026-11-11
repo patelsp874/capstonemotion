@@ -19,15 +19,15 @@ except ModuleNotFoundError as exc:
         "Missing dependency: %s\n"
         "Run this with the project virtualenv, from the project directory:\n"
         "    cd %s\n"
-        "    ./.venv/bin/python -m app.extractor.train --family <name>\n"
+        "    python -m app.extractor.train --family <name>\n"
         "First-time setup:\n"
-        "    python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt\n"
-        "    ./.venv/bin/python -m spacy download en_core_web_sm"
+        "    python -m venv .venv, activate it, then python -m pip install -r requirements.txt\n"
+        "    python -m spacy download en_core_web_sm"
         % (exc.name, Path(__file__).resolve().parent.parent)) from None
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "config.json"
-_CONFIG = json.loads(CONFIG_PATH.read_text())
+_CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 
 # Imported lookup objects resolve in the calling request's runtime context.
 # Never mutate process globals when selecting another category or candidate.
@@ -204,7 +204,7 @@ def load_dictionary(cfg):
     path = derived_path(cfg, cfg["dictionary_path"])
     if not path.exists():
         return {}
-    return {str(k): str(v) for k, v in json.loads(path.read_text()).items()}
+    return {str(k): str(v) for k, v in json.loads(path.read_text(encoding="utf-8")).items()}
 
 
 def parse_number(text):
@@ -504,7 +504,7 @@ def load_log_events(cfg):
         return []
     pattern = re.compile(log["sku_pattern"])
     events = []
-    for record in json.loads(path.read_text()):
+    for record in json.loads(path.read_text(encoding="utf-8")):
         query = (record.get(log["query_field"]) or "").strip()
         found = pattern.search(record.get(log["result_url_field"]) or "")
         if query and found:
@@ -830,7 +830,7 @@ def main(family=None):
 
     artifact = artifact_path(cfg)
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    artifact.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")))
+    artifact.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")), encoding="utf-8")
     _summarise(model, boolean, proven, synonym_events, time.perf_counter() - started,
                artifact)
 

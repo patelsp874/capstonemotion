@@ -27,9 +27,9 @@ def prepare(source, output):
     source, output = Path(source).resolve(), Path(output).resolve()
     if output.exists():
         raise ValueError(f"Refusing to overwrite {output}; select a new --output directory")
-    state = json.loads((source / "data/state.json").read_text())
+    state = json.loads((source / "data/state.json").read_text(encoding="utf-8"))
     model = inside(source, state["active_model"])
-    manifest = json.loads((model / "manifest.json").read_text())
+    manifest = json.loads((model / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("format_version") != 1:
         raise ValueError("Unsupported model format")
     categories = manifest["categories"]
@@ -39,7 +39,7 @@ def prepare(source, output):
     # that provenance from the trusted audit, without copying any training rows.
     if any("category" not in item for item in manifest["sources"]):
         workbook_categories = {}
-        for line in (model / "training_examples.jsonl").read_text().splitlines():
+        for line in (model / "training_examples.jsonl").read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             example = json.loads(line)
@@ -71,10 +71,10 @@ def prepare(source, output):
         for name in RUNTIME_FILES:
             origin, target = model / name, staging / "model" / name
             if name == "manifest.json":
-                target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
+                target.write_text(json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
             else:
                 shutil.copyfile(origin, target)
-            inventory.append({"path": str(target.relative_to(staging)), "bytes": target.stat().st_size,
+            inventory.append({"path": target.relative_to(staging).as_posix(), "bytes": target.stat().st_size,
                               "sha256": sha256(target), "source": str(origin)})
         registry = []
         for name, origin, relative, digest in selected:
@@ -84,8 +84,8 @@ def prepare(source, output):
             inventory.append({"path": relative, "bytes": target.stat().st_size,
                               "sha256": digest, "source": str(origin)})
         config = {"format_version": 1, "model_dir": "model", "categories": registry}
-        (staging / "runtime.json").write_text(json.dumps(config, indent=2) + "\n")
-        (staging / "artifact-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+        (staging / "runtime.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        (staging / "artifact-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
         # The container serves as UID 65532; a read-only bind mount must be readable
         # by that user too. mkdtemp otherwise leaves the root directory at 0700.
         for directory in [staging, staging / "model", staging / "dictionaries"]:

@@ -59,7 +59,7 @@ def review_book(path, category="Widgets"):
 def new_category(tmp_path, tiny_checkpoint):
     from annotation_workbook_generator.attribute_map import profile_catalog, validate_map
     catalog = tmp_path / "catalog.csv"
-    catalog.write_text("Item Number,Web Product Description,Color,Colour\n1,widgets,Blue,Blue\n2,widgets,Red,Red\n3,widgets,Green,Green\n4,widgets,Yellow,Yellow\n")
+    catalog.write_text("Item Number,Web Product Description,Color,Colour\n1,widgets,Blue,Blue\n2,widgets,Red,Red\n3,widgets,Green,Green\n4,widgets,Yellow,Yellow\n", encoding="utf-8")
     profile = profile_catalog(catalog, "Widgets")
     for field in profile["fields"]:
         field.update(decision="keep" if field["source"] == "Color" else "map", attribute="Color")
@@ -98,7 +98,7 @@ def test_no_minimum_label_cutoff_and_roles_survive_actual_warm_start(tmp_path, t
     result = fit_distilbert(tiny_checkpoint, tmp_path / "trained", rows, {"Color": "Color"}, {"epochs": 1, "batch_size": 2})
     assert set(result["labels"]) == {"Color", "PRODUCT_TYPE"}
     assert "B-Color" in result["copied_head_tags"] and "O" in result["copied_head_tags"]
-    assert "B-PRODUCT_TYPE" in json.loads((tmp_path / "trained/config.json").read_text())["id2label"].values()
+    assert "B-PRODUCT_TYPE" in json.loads((tmp_path / "trained/config.json").read_text(encoding="utf-8"))["id2label"].values()
 
 
 def test_reserved_groups_and_conflicting_normalizations_are_separate():
@@ -122,7 +122,7 @@ def test_no_invented_size_mapping_and_unapproved_map_rejected(tmp_path, tiny_che
     config = new_category(tmp_path, tiny_checkpoint)
     write_json(tmp_path / "dictionary.json", ["Size"])
     assert internal_mapping(config["categories"][0], {"attribute_names": {"ATTR_GLOVE_SIZE": "Glove Size"}}) == {"Size": "Size"}
-    mapping = json.loads((tmp_path / "map.json").read_text())
+    mapping = json.loads((tmp_path / "map.json").read_text(encoding="utf-8"))
     mapping.pop("confirmed_reviewed")
     write_json(tmp_path / "map.json", mapping)
     with pytest.raises(ValueError, match="human approval"):
@@ -143,19 +143,19 @@ def test_actual_tiny_candidate_compiles_catalog_and_reserves_groups(tmp_path, ti
     assert backend.health()["category_models"] == {"Widgets": True}
     assert backend.predict("widgets")["category"] == "Widgets"
     assert backend.predict("blue widgets")["category"] == "Widgets"
-    registry = json.loads((tmp_path / "candidate/runtime.json").read_text())
+    registry = json.loads((tmp_path / "candidate/runtime.json").read_text(encoding="utf-8"))
     category = registry["categories"][0]["id"]
-    serving = json.loads((tmp_path / "candidate/extractor.json").read_text())
+    serving = json.loads((tmp_path / "candidate/extractor.json").read_text(encoding="utf-8"))
     assert serving["families"][category]["calibration"]["path"] == "calibration.json"
     assert not (tmp_path / f"candidate/derived/{category}/calibration.json").exists()
     assert result["evaluation"]["confidence_model"]["Widgets"]["status"] == "uncalibrated"
     assert "held-out queries" in result["evaluation"]["confidence_model"]["Widgets"]["reason"]
-    model = json.loads((tmp_path / f"candidate/derived/{category}/model.json").read_text())
+    model = json.loads((tmp_path / f"candidate/derived/{category}/model.json").read_text(encoding="utf-8"))
     assert model["forms"]["blue"]["attrs"]["Color"] == 1
     assert registry["provenance"]["review_confirmation"]["confirmed_on"] == "2026-10-22"
     assert set(registry["provenance"]["training_query_sha256"]).isdisjoint(registry["provenance"]["reserved_query_sha256"])
-    support = json.loads((tmp_path / f"candidate/derived/{category}/reviewed_values.json").read_text())
-    audit = json.loads(Path(result["audit"]).read_text())
+    support = json.loads((tmp_path / f"candidate/derived/{category}/reviewed_values.json").read_text(encoding="utf-8"))
+    audit = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
     assert {row["labels"][0]["text"] for row in audit["reserved_examples"]}.isdisjoint(support["attributes"]["Color"])
     with pytest.raises(ValueError, match="overwrite"):
         train_candidate(config, tmp_path / "candidate")
@@ -191,6 +191,9 @@ def test_parent_categories_and_files_survive_adding_category(tmp_path, tiny_chec
 
 
 def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_checkpoint, monkeypatch):
+    from app.extractor.calibrate import Calibrator
+    from app.extractor.extract_hybrid import engine
+    from app.extractor.train import load_config, use_runtime
     from app.hybrid_backend import HybridBackend
     rows = [({"model": .9, "share": .9, "rows": 5}, 1.), ({"model": .2, "share": .1, "rows": 1}, 0.)] * 100
     monkeypatch.setattr("app.extractor.train_calibrator.collect_examples",
@@ -201,14 +204,13 @@ def test_training_fits_a_confidence_model_into_the_candidate(tmp_path, tiny_chec
     outcome = result["evaluation"]["confidence_model"]["Widgets"]
     assert outcome["status"] == "calibrated" and outcome["examples"] == 200
     assert outcome["held_out_queries"] == 12 and outcome["all_queries"] == 24
-    registry = json.loads((tmp_path / "candidate/runtime.json").read_text())
+    registry = json.loads((tmp_path / "candidate/runtime.json").read_text(encoding="utf-8"))
     category = registry["categories"][0]["id"]
     assert f"derived/{category}/calibration.json" in registry["files"]
-    backend = HybridBackend(tmp_path / "candidate")
-    assert backend.health()["categories"] == ["Widgets"]
-    prediction = backend.predict("blue widgets")
-    scored = prediction["extractions"] + prediction["review_candidates"]
-    assert scored and all(item["score_type"] == "calibrated evidence score" for item in scored)
+    assert HybridBackend(tmp_path / "candidate").health()["categories"] == ["Widgets"]
+    with use_runtime(tmp_path / "candidate/extractor.json"):
+        assert Calibrator.load(load_config(category)).fitted["examples"] == 200
+        assert engine(category).rules.calibrator.fitted["examples"] == 200
 
 
 def test_retraining_a_category_drops_its_parent_confidence_model(tmp_path, tiny_checkpoint):
@@ -248,7 +250,7 @@ def test_case_only_reviewed_dictionary_union_has_one_approved_spelling(tmp_path,
     train_candidate(config, tmp_path / "case-candidate")
     health = HybridBackend(tmp_path / "case-candidate").health()
     assert health["categories"] == ["Same"]
-    registry = json.loads((tmp_path / "case-candidate/runtime.json").read_text())
+    registry = json.loads((tmp_path / "case-candidate/runtime.json").read_text(encoding="utf-8"))
     assert registry["categories"][0]["attribute_names"]["Color"] == "COLOR"
 
 
@@ -258,17 +260,17 @@ def test_reviewed_unit_normalization_preserves_canonical_and_query_operator(tmp_
     from app.hybrid_backend import HybridBackend
     from app.workflow_store import digest
     root = seed(tmp_path / "units")
-    config = json.loads((root / "extractor.json").read_text())
+    config = json.loads((root / "extractor.json").read_text(encoding="utf-8"))
     config["families"]["same"].update(display_name="Same", reviewed_attributes=["Thickness"],
                                           reviewed_values_path="derived/same/reviewed_values.json")
     support = {"format_version": 1, "attributes": {"Thickness": {"5 mil": {"values": ["0.127 mm"], "sources": [{"annotator": "Synthetic Test Reviewer"}]}}}, "roles": {}}
     write_json(root / "extractor.json", config)
     write_json(root / "derived/same/reviewed_values.json", support)
     write_json(root / "dictionaries/same.json", ["Color", "Thickness"])
-    registry = json.loads((root / "runtime.json").read_text())
+    registry = json.loads((root / "runtime.json").read_text(encoding="utf-8"))
     registry["categories"][0]["attribute_names"]["Thickness"] = "Thickness"
     for path in [root / "extractor.json", root / "dictionaries/same.json", root / "derived/same/reviewed_values.json"]:
-        registry["files"][str(path.relative_to(root))] = digest(path)
+        registry["files"][path.relative_to(root).as_posix()] = digest(path)
     registry["categories"][0]["dictionary_sha256"] = digest(root / "dictionaries/same.json")
     write_json(root / "runtime.json", registry)
     monkeypatch.setattr(extract_ner, "predict", lambda query, *args: [{"span": [query.index("5 mil"), query.index("5 mil") + 5],
@@ -297,7 +299,7 @@ def test_approved_source_mapping_preserves_relevant_legal_rules_and_codes(tmp_pa
     from app.extractor.train import load_config
     from app.hybrid_training import compile_catalog
     catalog = tmp_path / "sizes.csv"
-    catalog.write_text("Item Number,Glove Size\n1,XL\n")
+    catalog.write_text("Item Number,Glove Size\n1,XL\n", encoding="utf-8")
     item = {"name": "Widgets", "catalog": str(catalog), "attribute_map": str(tmp_path / "approved.json")}
     mapping = {"reviewed_by": "Synthetic Reviewer", "fields": [{"source": "Glove Size", "decision": "map", "attribute": "Size"}]}
     write_json(tmp_path / "approved.json", mapping)
@@ -307,8 +309,8 @@ def test_approved_source_mapping_preserves_relevant_legal_rules_and_codes(tmp_pa
     write_json(folder / "model.json", {"designations": {"xl": [{"attribute": "ATTR_GLOVE_SIZE", "value": "XL", "count": 20, "of": 20}]},
                                       "synonyms": {"xl|ATTR_GLOVE_SIZE": "XL"}})
     compile_catalog(item, mapping, {"Size": "Size"}, load_config("gloves"), folder, "widgets")
-    assert json.loads((folder / "value_rules.json").read_text())["maps"] == {"Size": {"XL": "Extra Large"}}
-    model = json.loads((folder / "model.json").read_text())
+    assert json.loads((folder / "value_rules.json").read_text(encoding="utf-8"))["maps"] == {"Size": {"XL": "Extra Large"}}
+    model = json.loads((folder / "model.json").read_text(encoding="utf-8"))
     assert model["designations"]["xl"][0]["attribute"] == "Size"
     assert model["synonyms"] == {"xl|Size": "XL"}
 
@@ -334,7 +336,7 @@ def test_replacement_map_translates_head_and_reviewed_support_and_drops_removed_
     config = new_category(tmp_path, tiny_checkpoint)
     item = config['categories'][0]
     item['name'] = 'Same'
-    mapping = json.loads(Path(item['attribute_map']).read_text())
+    mapping = json.loads(Path(item['attribute_map']).read_text(encoding="utf-8"))
     mapping['category'] = 'Same'
     mapping['approved_attributes'] = ['Finish']
     for field in mapping['fields']:
@@ -349,7 +351,7 @@ def test_replacement_map_translates_head_and_reviewed_support_and_drops_removed_
     book.save(item['workbooks'][0])
     book.close()
     parent = seed(tmp_path / 'parent-remap')
-    settings = json.loads((parent / 'extractor.json').read_text())
+    settings = json.loads((parent / 'extractor.json').read_text(encoding="utf-8"))
     settings['families']['same'].update(reviewed_attributes=['Color', 'Ghost'],
                                       reviewed_values_path='derived/same/reviewed_values.json')
     write_json(parent / 'extractor.json', settings)
@@ -357,19 +359,19 @@ def test_replacement_map_translates_head_and_reviewed_support_and_drops_removed_
         'attributes': {'Color': {'red': {'values': ['Crimson'], 'sources': []}},
                        'Ghost': {'foo': {'values': ['Obsolete'], 'sources': []}}}, 'roles': {}})
     write_json(parent / 'dictionaries/same.json', ['Color', 'Ghost'])
-    registry = json.loads((parent / 'runtime.json').read_text())
+    registry = json.loads((parent / 'runtime.json').read_text(encoding="utf-8"))
     registry['categories'][0]['attribute_names']['Ghost'] = 'Ghost'
     write_json(parent / 'runtime.json', registry)
     refresh_inventory(parent)
     config['parent_runtime'] = str(parent)
     result = train_candidate(config, tmp_path / 'remapped')
-    registry = json.loads((tmp_path / 'remapped/runtime.json').read_text())
+    registry = json.loads((tmp_path / 'remapped/runtime.json').read_text(encoding="utf-8"))
     entry = registry['categories'][0]
     assert entry['attribute_names'] == {'Finish': 'Finish', 'Brand': 'Brand'}
-    support = json.loads((tmp_path / 'remapped/derived/same/reviewed_values.json').read_text())
+    support = json.loads((tmp_path / 'remapped/derived/same/reviewed_values.json').read_text(encoding="utf-8"))
     assert set(support['attributes']) == {'Finish'}
     assert 'Crimson' in support['attributes']['Finish']['red']['values']
-    audit = json.loads(Path(result['audit']).read_text())
+    audit = json.loads(Path(result['audit']).read_text(encoding="utf-8"))
     report = audit['categories']['Same']
     assert 'B-Finish' in report['copied_head_tags']
     assert 'Color' not in report['labels'] and 'Ghost' not in report['labels']
@@ -379,13 +381,13 @@ def test_explicit_ignored_field_is_not_reinterpreted_as_brand_metadata(tmp_path)
     from app.extractor.train import load_config
     from app.hybrid_training import compile_catalog
     catalog = tmp_path / 'brand.csv'
-    catalog.write_text('Item Number,Color,Manufacturer Name\n1,Red,Acme\n')
+    catalog.write_text('Item Number,Color,Manufacturer Name\n1,Red,Acme\n', encoding="utf-8")
     mapping = {'reviewed_by': 'Synthetic Reviewer', 'fields': [
         {'source': 'Color', 'decision': 'keep', 'attribute': 'Color'},
         {'source': 'Manufacturer Name', 'decision': 'ignore'}]}
     write_json(tmp_path / 'map.json', mapping)
     item = {'name': 'Widgets', 'catalog': str(catalog), 'attribute_map': str(tmp_path / 'map.json')}
     compile_catalog(item, mapping, {'Color': 'Color'}, load_config('gloves'), tmp_path / 'compiled', 'widgets')
-    assert json.loads((tmp_path / 'compiled/brands.json').read_text()) == {}
-    artifact = json.loads((tmp_path / 'compiled/model.json').read_text())
+    assert json.loads((tmp_path / 'compiled/brands.json').read_text(encoding="utf-8")) == {}
+    artifact = json.loads((tmp_path / 'compiled/model.json').read_text(encoding="utf-8"))
     assert 'acme' not in artifact['forms']

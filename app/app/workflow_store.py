@@ -18,6 +18,24 @@ from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 
 from werkzeug.utils import secure_filename
 
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+    import msvcrt
+
+
+def try_lock(stream):
+    try:
+        if fcntl:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        return False
+    return True
+
 
 def storage_root(app):
     return Path(app.config.get("CAPSTONE_STORAGE_DIR") or os.environ.get("CAPSTONE_STORAGE_DIR")
@@ -177,15 +195,17 @@ class Store:
         return key, path
 
     def register(self, connection, key, path, name, kind, category_id=None):
-        record = {"id": key, "path": str(path.relative_to(self.root)), "name": name,
+        record = {"id": key, "path": path.relative_to(self.root).as_posix(), "name": name,
                   "kind": kind, "category_id": category_id, "sha256": digest(path),
                   "created_at": time.time()}
         self.put(connection, "file", record)
         return record
 
     def upload(self, connection, upload, kind, category_id, extensions):
-        name = secure_filename(upload.filename or "")
-        suffix = Path(name).suffix.lower()
+        suffix = Path(upload.filename or "").suffix.lower()
+        name = secure_filename(upload.filename or "") or "upload" + suffix
+        if not name.lower().endswith(suffix):
+            name += suffix
         if suffix not in extensions:
             raise ValueError(f"{kind}: choose {' / '.join(sorted(extensions))}")
         key, path = self.new_path(connection, suffix)
@@ -208,7 +228,7 @@ class Store:
 
     def json_file(self, connection, content, name, kind, category_id):
         key, path = self.new_path(connection, ".json")
-        with path.open("x", encoding="utf-8") as stream:
+        with path.open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(content, stream, indent=2, ensure_ascii=False)
             stream.write("\n")
         return self.register(connection, key, path, name, kind, category_id)

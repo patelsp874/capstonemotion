@@ -30,7 +30,7 @@ def build(cfg=None):
     book.close()
     out = ROOT / settings["profile_path"]
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"paths": paths}, indent=1) + "\n")
+    out.write_text(json.dumps({"paths": paths}, indent=1) + "\n", encoding="utf-8")
     return paths
 
 
@@ -149,7 +149,7 @@ def load(cfg=None):
     if path not in _LOADED:
         with _LOCK:
             if path not in _LOADED:
-                paths = json.loads(path.read_text())["paths"] if path.exists() else None
+                paths = json.loads(path.read_text(encoding="utf-8"))["paths"] if path.exists() else None
                 _LOADED[path] = Taxonomy(paths, settings) if paths else None
     return _LOADED[path]
 

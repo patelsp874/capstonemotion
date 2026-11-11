@@ -37,7 +37,7 @@ def main():
         parser.error("Approval requires --reviewed-by and --confirm-reviewed")
     if args.output_dir.exists():
         parser.error("Output directory already exists; preserve earlier approvals and choose a new directory")
-    decisions = json.loads(args.decisions.read_text())
+    decisions = json.loads(args.decisions.read_text(encoding="utf-8"))
     profile_data = profile_catalog(args.catalog, decisions["category"])
     mapping = validate_map(profile_data, decisions)
     mapping.update(reviewed_by=args.reviewed_by.strip(), confirmed_reviewed=True, reviewed_at=time.time())
@@ -46,7 +46,7 @@ def main():
     staging = Path(tempfile.mkdtemp(prefix=".attribute-review-", dir=args.output_dir.parent))
     try:
         for name, value in [("approved_attribute_map.json", mapping), ("approved_attributes.json", dictionary)]:
-            (staging / name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+            (staging / name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         staging.rename(args.output_dir)
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)

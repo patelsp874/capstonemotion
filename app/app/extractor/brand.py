@@ -67,7 +67,7 @@ def _log_manufacturers(cfg):
     if not log_cfg or "log_facet" not in settings \
             or not (ROOT / log_cfg["path"]).resolve().exists():
         return {}
-    records = json.loads((ROOT / log_cfg["path"]).resolve().read_text())
+    records = json.loads((ROOT / log_cfg["path"]).resolve().read_text(encoding="utf-8"))
     keys = (log_cfg["filter_prefix"] + settings["log_facet"] + log_cfg["filter_suffix"],
             settings["log_value_prefix"] + settings["log_facet"])
     names = {}
@@ -151,7 +151,7 @@ def load(cfg=None):
     cfg = cfg or load_config()
     path = derived_path(cfg, cfg["brand"]["file"])
     if path.exists():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     return build(cfg)
 
 
@@ -171,7 +171,7 @@ def main(family=None):
     vocabulary = build(cfg)
     path = derived_path(cfg, cfg["brand"]["file"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(vocabulary, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(vocabulary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     annotations, _ = _annotation_pairs(cfg)
     log = _log_manufacturers(cfg)
     catalog = _catalog_names(cfg)

@@ -8,7 +8,7 @@ from app import create_app
 from test_annotation_review import decide, get_batch, imported
 from test_management_workflow import approve, draft, post
 
-TABS = ["demo", "workbooks", "attributes", "reviews", "training"]
+TABS = ["demo", "workbooks", "attributes", "reviews", "training", "files"]
 
 
 class Page(HTMLParser):
@@ -49,7 +49,7 @@ def test_every_element_the_scripts_use_is_on_the_page(client):
     page.feed(client.get("/demo").text)
     static = Path(__file__).parents[1] / "app/static"
     for name in ("workflow.js", "annotation_review.js", "demo.js"):
-        used = set(re.findall(r"""\$\(['"]([\w-]+)['"]\)""", (static / name).read_text()))
+        used = set(re.findall(r"""\$\(['"]([\w-]+)['"]\)""", (static / name).read_text(encoding="utf-8")))
         assert used <= set(page.ids), (name, used - set(page.ids))
 
 

@@ -27,8 +27,12 @@ def export_root(app):
                 or DEFAULT_ROOT).expanduser().resolve()
 
 
+WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *("com%d" % n for n in range(1, 10)), *("lpt%d" % n for n in range(1, 10))}
+
+
 def folder_name(category_name):
-    return re.sub(r"[^a-z0-9]+", "-", category_name.casefold()).strip("-") or "category"
+    name = re.sub(r"[^a-z0-9]+", "-", category_name.casefold()).strip("-") or "category"
+    return name + "-category" if name in WINDOWS_RESERVED else name
 
 
 def package_sources(storage, connection, category, approval, workbook):

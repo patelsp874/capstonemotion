@@ -1,25 +1,17 @@
 """Validated, immutable serving bundles for the catalog-backed DistilBERT hybrid."""
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from threading import Lock
 
 from .category_backend import RuntimeUnavailable, _inside
+from .workflow_store import digest as file_digest
 
 SCORE_NOTE = "Model and catalog scores are evidence scores; calibration does not establish held-out accuracy."
 REQUESTS = {"eq": "Wanted", "ne": "Excluded", "ge": "At least", "le": "At most",
             "gt": "More than", "lt": "Less than", "between": "Between"}
 ROLE_NAMES = {"CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}
-
-
-def _digest(path):
-    sha = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            sha.update(block)
-    return sha.hexdigest()
 
 
 class HybridBackend:
@@ -44,10 +36,10 @@ class HybridBackend:
             raise ValueError("hybrid runtime needs a complete file checksum inventory")
         for relative, digest in files.items():
             path = _inside(root, relative)
-            if not isinstance(digest, str) or _digest(path) != digest:
+            if not isinstance(digest, str) or file_digest(path) != digest:
                 raise ValueError(f"runtime checksum mismatch: {relative}")
         config_path = _inside(root, registry.get("config_path"))
-        if str(config_path.relative_to(root)) not in files:
+        if config_path.relative_to(root).as_posix() not in files:
             raise ValueError("extractor configuration is missing from the checksum inventory")
         config = json.loads(config_path.read_text(encoding="utf-8"))
         entries = registry.get("categories")
@@ -65,7 +57,7 @@ class HybridBackend:
             ids.add(identity)
             names.add(name)
             dictionary = _inside(root, entry.get("dictionary"))
-            relative = str(dictionary.relative_to(root))
+            relative = dictionary.relative_to(root).as_posix()
             if files.get(relative) != entry.get("dictionary_sha256"):
                 raise ValueError(f"dictionary checksum/provenance missing for {name}")
             attributes[identity] = set(load_dictionary(dictionary)[0].values())
@@ -79,7 +71,7 @@ class HybridBackend:
 
         def required(path):
             path = Path(path).resolve()
-            if not path.is_relative_to(root) or str(path.relative_to(root)) not in files:
+            if not path.is_relative_to(root) or path.relative_to(root).as_posix() not in files:
                 raise ValueError(f"serving artifact is outside the verified inventory: {path}")
             return path
 
@@ -119,7 +111,7 @@ class HybridBackend:
                     directory = ner_dir(cfg).resolve()
                     if not directory.is_relative_to(root):
                         raise ValueError("model directory must stay inside the runtime")
-                    for name in ("config.json", "tokenizer.json", "model.safetensors"):
+                    for name in extract_ner.MODEL_FILES:
                         required(directory / name)
                     if not extract_ner.available(identity):
                         raise ValueError(f"declared DistilBERT for {entry['name']} cannot load its dependencies or files")
@@ -147,14 +139,27 @@ class HybridBackend:
 
     def health(self):
         registry = self.bundle()
-        return {"status": "ok", "backend": "hybrid", "model": any(self._models.values()),
-                "categories": [item["name"] for item in registry["categories"]],
-                "category_models": {item["name"]: self._models[item["id"]]
-                                    for item in registry["categories"]},
-                "category_modes": {item["name"]: "DistilBERT + catalog" if self._models[item["id"]]
-                                   else "catalog fallback" for item in registry["categories"]},
-                "reviewed_queries": registry.get("reviewed_queries"),
-                "provenance": registry.get("provenance", {}), "score_note": SCORE_NOTE}
+        from .extractor import extract_ner
+        from .extractor.train import use_runtime
+
+        with use_runtime(self._config_path):
+            cloud = {identity for identity, local in self._models.items()
+                     if not local and extract_ner.available(identity)}
+        service = extract_ner.remote_status()
+        result = {"status": "ok", "backend": "hybrid", "model": bool(cloud) or any(self._models.values()),
+                  "categories": [item["name"] for item in registry["categories"]],
+                  "category_models": {item["name"]: self._models[item["id"]] or item["id"] in cloud
+                                      for item in registry["categories"]},
+                  "category_modes": {item["name"]: "DistilBERT + catalog" if self._models[item["id"]]
+                                     else "cloud DistilBERT + catalog" if item["id"] in cloud
+                                     else "catalog fallback" for item in registry["categories"]},
+                  "reviewed_queries": registry.get("reviewed_queries"),
+                  "provenance": registry.get("provenance", {}), "score_note": SCORE_NOTE}
+        if service:
+            service["training"] = ("Training needs the model weights on this computer. Categories served by "
+                                   "the cloud model cannot be retrained until their weights are installed.")
+            result["model_service"] = service
+        return result
 
     def predict(self, query):
         registry = self.bundle()

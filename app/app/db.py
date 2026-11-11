@@ -20,10 +20,6 @@ from sqlalchemy.engine import Engine
 _engine: Engine | None = None
 
 
-def is_configured() -> bool:
-    return bool(os.getenv("DATABASE_URL"))
-
-
 def get_engine() -> Engine | None:
     """Return a process-wide engine, or None when DATABASE_URL is unset."""
     global _engine

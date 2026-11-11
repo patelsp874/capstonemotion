@@ -6,19 +6,60 @@ The default is `app/instance/hybrid-demo`: the historical glove DistilBERT plus 
 
 ## Setup on another machine
 
-Use Python 3.12. A source checkout deliberately excludes the large glove checkpoint. Obtain the trusted `model.safetensors` from your team, matching [model-artifact.json](model-artifact.json). Copy it to `app/app/extractor/derived/ner/model.safetensors`; the matching small tokenizer/configuration files are tracked. Do this before preparing or starting the default runtime. On this Mac the existing checkpoint is retained in that location.
+Use Python 3.12 to 3.14. A source checkout deliberately excludes the large glove checkpoint. Obtain the trusted `model.safetensors` from your team, matching [model-artifact.json](model-artifact.json). Copy it to `app/app/extractor/derived/ner/model.safetensors`; the matching small tokenizer/configuration files are tracked. Do this before preparing or starting the default runtime. On this Mac the existing checkpoint is retained in that location.
 
 The hybrid requirements retain CPU-only PyTorch on Linux and the native wheel on macOS. The existing CI installs `requirements-dev.txt`, which now includes the hybrid stack so the new inference and training tests have their dependencies.
 
-From this project root:
+On a Mac, double-click **Start Hybrid Demo.command**. On Windows, double-click **Start Hybrid Demo.bat**. The launcher runs `app/launch.py`, which sets up what is missing and starts the app.
+
+### Model weights
+
+The weights are too large for git, so they stay on each computer and are passed between teammates as zip archives. The launcher stops with the install command if the glove weights are missing, and warns if the bearing weights are missing.
+
+To install an archive you were given, run this from `app/`, once for each family:
 
 ```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r app/requirements-hybrid.txt
-cd app
-../.venv/bin/python scripts/prepare_hybrid.py --output instance/hybrid-demo
-../.venv/bin/python start_demo.py --runtime-dir instance/hybrid-demo --storage-dir instance/hybrid-workflow --port 8082
+python -m app.extractor.install_weights ARCHIVE --family gloves
+python -m app.extractor.install_weights ARCHIVE --family bearings
 ```
+
+On Windows, use `..\.venv\Scripts\python.exe` in place of `python`, and on a Mac `../.venv/bin/python`, after the first start has created `.venv`.
+
+To share your weights, zip the `ner` folder in `app/app/extractor/derived/<family>/`. After installing new weights, the next start rebuilds the runtime.
+
+The `cross-platform` GitHub job runs the tests and launchers on Windows and Mac. It has no weights, so it skips `legacy_tests`.
+
+### Cloud model instead of weights
+
+A computer without weights can use a model service that runs somewhere else. Copy `app/.env.example` to `app/.env`, set `CAPSTONE_MODEL_URL` to the service address, and start the app as usual. The launcher reads `app/.env` and skips the weights check.
+
+- A category uses the weights on this computer when they are installed, and the cloud model only when they are not.
+- `CAPSTONE_MODEL_TOKEN` is sent as `Authorization: Bearer` when the service asks for a token. `HF_TOKEN` is sent only to a Hugging Face Space address (`*.hf.space`).
+- The first query after the service has been asleep waits up to two minutes for it to wake. If it does not answer, the app uses the catalog only, marks the query for review, and shows "cloud model not reachable" on the Try a query page. It tries the service again a minute later.
+- Training a model in the app still needs the weights on that computer.
+
+The team's service runs on the private Hugging Face Space `debugbeagle/attributeextractor-model`, so use `CAPSTONE_MODEL_URL=https://debugbeagle-attributeextractor-model.hf.space` and put your own Hugging Face token in `HF_TOKEN`. Your account needs read access to that Space. The service code is in `deploy/model-space/`. See [the dev environment report](dev-environment-research.md#7-cloud-model-service) for where it can run.
+
+To install an archive you were given instead, run this from `app/`, once for each family:
+
+```sh
+python -m app.extractor.install_weights ARCHIVE --family gloves
+python -m app.extractor.install_weights ARCHIVE --family bearings
+```
+
+To do the same steps by hand, run these from this project root:
+
+```sh
+python -m venv .venv
+# Mac: source .venv/bin/activate
+# Windows: .venv\Scripts\activate
+python -m pip install -r app/requirements-hybrid.txt
+cd app
+python scripts/prepare_hybrid.py --output instance/hybrid-demo
+python start_demo.py --runtime-dir instance/hybrid-demo --storage-dir instance/hybrid-workflow --port 8082
+```
+
+After you pull code that changes the extractor, the launcher rebuilds `app/instance/hybrid-demo` by itself. Your reviews are in `app/instance/hybrid-workflow`, so keep that folder.
 
 Preparation refuses an existing output directory. Preserve previous runtimes and choose a new directory when rebuilding. It copies local catalog artifacts and the actual glove weights; it does not download a model or create annotations. Missing declared weights fail validation. A category explicitly configured without NER uses catalog fallback.
 
@@ -45,10 +86,10 @@ If you separately transfer this candidate, it is **not automatically selected** 
 After separately transferring that candidate folder, inspect it on another port from `app/`:
 
 ```sh
-../.venv/bin/python start_demo.py --runtime-dir instance/hybrid-reviewed-gloves-v2 --storage-dir instance/candidate-review-v2 --port 8083
+python start_demo.py --runtime-dir instance/hybrid-reviewed-gloves-v2 --storage-dir instance/candidate-review-v2 --port 8083
 ```
 
-On this Mac, substitute `/Users/luketedford/Documents/Capstone Code/.venv/bin/python` if you use the existing environment. A separate storage directory prevents an earlier saved UI activation from taking precedence over this selection. CLI candidates can be inspected with an explicit runtime directory; models trained through the management pages appear there with a separate **Use this model** action.
+A separate storage directory prevents an earlier saved UI activation from taking precedence over this selection. CLI candidates can be inspected with an explicit runtime directory; models trained through the management pages appear there with a separate **Use this model** action.
 
 ## Useful checks
 
@@ -56,7 +97,7 @@ From `app/` with the hybrid environment:
 
 ```sh
 python scripts/check_hybrid.py
-python scripts/check_hybrid.py --query 'gloves without latex or nitrile'
+python scripts/check_hybrid.py --query "gloves without latex or nitrile"
 python -m pytest -q
 ```
 

@@ -17,8 +17,7 @@ instance
 **/.DS_Store
 **/~$*
 **/*.inspect.ndjson
-# Serving code is required; raw catalogs and bundled legacy weights are mounted separately.
-app/extractor/derived
+# Serving code and the derived catalog rules are required; raw catalogs and weights stay out.
 app/GloveData
 app/BearingData
 app/RulesData
@@ -27,3 +26,14 @@ query_pipeline/test_pipeline.py
 legacy_tests
 requirements-legacy.txt
 pytest.ini
+**/*.zip
+**/*.tar
+**/*.tar.gz
+**/*.tgz
+**/*.safetensors
+**/*.bin
+**/*.pt
+**/ner/
+review_exports
+scripts/*
+!scripts/prepare_hybrid.py

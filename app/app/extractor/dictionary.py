@@ -184,13 +184,13 @@ def main(family=None):
         mapping[column] = cfg["brand"]["attribute"]
     out = derived_path(cfg, cfg["dictionary_path"])
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n")
+    out.write_text(json.dumps(mapping, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     derived_path(cfg, settings["report_path"]).write_text(
         json.dumps({"threshold": settings["merge_threshold"], "clusters": report},
-                   indent=2) + "\n")
+                   indent=2) + "\n", encoding="utf-8")
     booleans = boolean_attributes(mapping, cells, header)
     derived_path(cfg, settings["boolean_path"]).write_text(
-        json.dumps(booleans, indent=2) + "\n")
+        json.dumps(booleans, indent=2) + "\n", encoding="utf-8")
     print("%d yes/no attributes: %s" % (len(booleans), ", ".join(booleans)))
     print("%d columns merged into %d canonical attributes (threshold %.2f)"
           % (len(mapping), len(report), settings["merge_threshold"]))

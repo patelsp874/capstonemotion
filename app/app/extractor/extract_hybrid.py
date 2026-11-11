@@ -31,16 +31,6 @@ def set_brand_resolution(enabled):
     _brand_enabled = bool(enabled)
 
 
-def model_available(family=None):
-    if family:
-        return model.available(family)
-    return any(model.available(name) for name in family_names())
-
-
-def models_available():
-    return {name: model.available(name) for name in family_names()}
-
-
 def _skip(span, taken):
     """Operator words, punctuation, and tokens another assertion already owns."""
     if set(range(span.start, span.end)) & taken:
@@ -67,7 +57,7 @@ class Engine:
         if self.reviewed.get("format_version", 1) != 1:
             raise ValueError("unsupported reviewed normalization format")
         booleans = derived_path(self.cfg, self.cfg["dictionary"]["boolean_path"])
-        self.booleans = set(json.loads(booleans.read_text())) if booleans.exists() else set()
+        self.booleans = set(json.loads(booleans.read_text(encoding="utf-8"))) if booleans.exists() else set()
         self.designations = self._usable_designations()
         self.brand_width = max((len(s.split()) for s in self.brand_vocabulary), default=0)
 

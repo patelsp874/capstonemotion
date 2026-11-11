@@ -12,8 +12,8 @@ from test_hybrid_runtime_core import seed, refresh_inventory, write_json
 
 def test_unit_names_and_standards_follow_selected_runtime(tmp_path):
     one, two = seed(tmp_path / 'one'), seed(tmp_path / 'two')
-    first = json.loads((one / 'extractor.json').read_text())
-    second = json.loads((two / 'extractor.json').read_text())
+    first = json.loads((one / 'extractor.json').read_text(encoding="utf-8"))
+    second = json.loads((two / 'extractor.json').read_text(encoding="utf-8"))
     second['language']['unit_standard'] = {'mil': ['cm', .00254]}
     second['language']['unit_names']['cm'] = ['custom centimeter', 'custom centimeters']
     write_json(two / 'extractor.json', second)
@@ -32,7 +32,7 @@ def test_unit_names_and_standards_follow_selected_runtime(tmp_path):
 def test_backend_formats_units_without_changing_raw_span_or_query(tmp_path, monkeypatch, custom_language):
     root = seed(tmp_path)
     if custom_language:
-        config = json.loads((root / 'extractor.json').read_text())
+        config = json.loads((root / 'extractor.json').read_text(encoding="utf-8"))
         config['families']['same']['language'] = {'unit_names': {'mm': ['custom millimeter', 'custom millimeters']}}
         write_json(root / 'extractor.json', config)
         refresh_inventory(root)
@@ -68,7 +68,7 @@ def test_spelled_temperature_and_unresolved_units_preserve_input():
 def test_calibration_must_be_inside_verified_inventory(tmp_path, escape):
     root = seed(tmp_path / 'runtime')
     path = root / 'extractor.json'
-    config = json.loads(path.read_text())
+    config = json.loads(path.read_text(encoding="utf-8"))
     if escape:
         config['families']['same']['calibration'] = {'path': '../../../outside.json'}
         write_json(path, config)

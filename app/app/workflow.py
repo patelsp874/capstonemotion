@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from argparse import Namespace
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -18,10 +17,11 @@ from flask import Blueprint, current_app, jsonify, render_template, request, sen
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from .category_backend import RuntimeUnavailable, backend_for_runtime, get_backend
-from .workflow_store import Store, identifier, inside, public_file, storage_root
+from .workflow_store import Store, identifier, inside, public_file, storage_root, try_lock
 
 bp = Blueprint("workflow", __name__)
 PREFIX = "/api/workflow"
+WORKER_STARTUP_SECONDS = 120
 
 
 @bp.get("/demo")
@@ -29,6 +29,7 @@ PREFIX = "/api/workflow"
 @bp.get("/attributes")
 @bp.get("/training")
 @bp.get("/reviews")
+@bp.get("/files")
 def page():
     return render_template("app.html", page=request.path.strip("/"))
 
@@ -64,6 +65,12 @@ def failure(exc):
     return jsonify(error="Operation failed. Check file format and writable storage; see the server log for details."), 500
 
 
+def detached_process_options(windows=os.name == "nt"):
+    if windows:
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+    return {"start_new_session": True}
+
+
 def store():
     result = Store(storage_root(current_app))
     seed_categories(result)
@@ -80,7 +87,7 @@ def seed_categories(storage):
         backend.health()
     except RuntimeUnavailable:
         return
-    registry = json.loads((backend.runtime_dir / "runtime.json").read_text())
+    registry = json.loads((backend.runtime_dir / "runtime.json").read_text(encoding="utf-8"))
     with storage.transaction() as connection:
         if connection.execute("SELECT 1 FROM records WHERE kind='bootstrap'").fetchone():
             return
@@ -139,8 +146,7 @@ def category_public(storage, connection, category):
                     "map": public_file(files[approval["map_id"]]) if approval.get("map_id") else None}
     return {**category, "attribute_draft": storage.find(connection, "attribute_draft", category["id"]) is not None,
             "catalog": public_file(files[category["catalog_id"]]) if category.get("catalog_id") else None,
-            "approval": approval, "inputs": [public_file(file) for file in files.values()
-                if file["kind"] in {"catalog", "queries", "atc"}],
+            "approval": approval,
             "generated": [{**item, "workbook": public_file(files[item["file_id"]])} for item in category["generated"]],
             "reviewed": [reviewed_public(item) for item in category["reviewed"]]}
 
@@ -149,13 +155,13 @@ def reconcile_jobs(storage):
     with storage.transaction(write=False) as connection:
         jobs = storage.all(connection, "job")
     for job in jobs:
-        if job["status"] not in {"queued", "running"} or time.time() - job["created_at"] < 15:
+        if job["status"] not in {"queued", "running"}:
+            continue
+        if time.time() - job["created_at"] < (WORKER_STARTUP_SECONDS if job["status"] == "queued" else 15):
             continue
         lock = inside(storage.root, f"jobs/{job['id']}/worker.lock")
-        with lock.open("a") as stream:
-            try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        with lock.open("ab") as stream:
+            if not try_lock(stream):
                 continue
             with storage.transaction() as connection:
                 current = storage.get(connection, "job", job["id"])
@@ -190,16 +196,34 @@ def body():
     return payload
 
 
-@bp.post(PREFIX + "/categories")
-def create_category():
-    name = body().get("name")
-    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or re.search(r"[\x00-\x1f]", name):
+def category_name(storage, connection, value, category_id=None):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 80 or re.search(r"[\x00-\x1f]", value):
         raise ValueError("Enter a category name of 1–80 characters")
-    name = name.strip()
+    name = value.strip()
+    if any(item["name"].casefold() == name.casefold() and item["id"] != category_id for item in storage.all(connection, "category")):
+        raise ValueError("That category already exists. Continue it on Review attributes or Review AI annotations")
+    return name
+
+
+@bp.post(PREFIX + "/categories/<category_id>/rename")
+def rename_category(category_id):
+    payload = body()
     storage = store()
     with storage.transaction() as connection:
-        if any(item["name"].casefold() == name.casefold() for item in storage.all(connection, "category")):
-            raise ValueError("That category already exists; select it from the list")
+        category = storage.get(connection, "category", category_id)
+        if category.get("catalog_id"):
+            raise ValueError("A category can only be renamed before its catalogue is uploaded")
+        category["name"] = category_name(storage, connection, payload.get("name"), category_id)
+        storage.put(connection, "category", category)
+    return jsonify(category)
+
+
+@bp.post(PREFIX + "/categories")
+def create_category():
+    payload = body()
+    storage = store()
+    with storage.transaction() as connection:
+        name = category_name(storage, connection, payload.get("name"))
         category = {"id": identifier(), "name": name, "catalog_id": None,
                     "approval": None, "generated": [], "reviewed": []}
         storage.put(connection, "category", category)
@@ -291,20 +315,64 @@ def profile(category_id):
     storage = store()
     with storage.transaction(write=False) as connection:
         category = storage.get(connection, "category", category_id)
-        if not category.get("catalog_id"):
-            raise ValueError("Create a draft workbook with a catalogue for this category first")
-        from annotation_workbook_generator.attribute_map import profile_catalog
-        catalog = storage.get(connection, "file", category["catalog_id"])
-        result = profile_catalog(storage.path(catalog), category["name"])
-        result["catalog_filename"] = catalog["name"]
+        result = category_profile(storage, connection, category)
         approval = fresh_approval(storage, connection, category, False)
         if approval and approval.get("map_id"):
-            mapping = json.loads(storage.path(storage.get(connection, "file", approval["map_id"])).read_text())
+            mapping = json.loads(storage.path(storage.get(connection, "file", approval["map_id"])).read_text(encoding="utf-8"))
             result["approved_fields"] = mapping["fields"]
         draft = storage.find(connection, "attribute_draft", category_id)
         if draft and draft["draft"].get("catalog_sha256") == result["catalog_sha256"]:
             result["draft"] = draft["draft"]
         return jsonify(**result, category_id=category_id, approved=bool(approval), approval=approval)
+
+
+def category_profile(storage, connection, category):
+    if not category.get("catalog_id"):
+        raise ValueError("Create a draft workbook with a catalogue for this category first")
+    from annotation_workbook_generator.attribute_map import profile_catalog
+    catalog = storage.get(connection, "file", category["catalog_id"])
+    result = profile_catalog(storage.path(catalog), category["name"])
+    result["catalog_filename"] = catalog["name"]
+    return result
+
+
+@bp.get(PREFIX + "/categories/<category_id>/ai-map-request")
+def ai_map_request_file(category_id):
+    from annotation_workbook_generator.attribute_map import ai_map_request
+    storage = store()
+    with storage.transaction(write=False) as connection:
+        category = storage.get(connection, "category", category_id)
+        content = json.dumps(ai_map_request(category_profile(storage, connection, category)), indent=2, ensure_ascii=False)
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", category["name"]).strip("-") or "category"
+    return current_app.response_class(content + "\n", mimetype="application/json", headers={
+        "Content-Disposition": "attachment; filename=%s-fields-for-ai.json" % slug})
+
+
+@bp.post(PREFIX + "/categories/<category_id>/ai-map")
+def import_ai_map(category_id):
+    from annotation_workbook_generator.attribute_map import read_ai_map
+    upload = request.files.get("map")
+    if not upload or not upload.filename:
+        raise ValueError("Choose the AI's map file")
+    if not upload.filename.lower().endswith((".json", ".csv")):
+        raise ValueError("The AI map must be a .json or .csv file")
+    content = upload.stream.read(8 * 1024 * 1024 + 1)
+    if len(content) > 8 * 1024 * 1024:
+        raise ValueError("The AI map must be smaller than 8 MiB")
+    storage = store()
+    with storage.transaction() as connection:
+        category = storage.get(connection, "category", category_id)
+        profile = category_profile(storage, connection, category)
+        result = read_ai_map(profile, content, upload.filename)
+        if not result["fields"]:
+            raise ValueError("None of the AI map's sources match this catalogue's fields")
+        previous = storage.find(connection, "attribute_draft", category_id)
+        previous = previous["draft"] if previous else {}
+        storage.put(connection, "attribute_draft", {"id": category_id, "draft": {
+            "catalog_sha256": profile["catalog_sha256"], "fields": result["fields"],
+            "reviewed_by": previous.get("reviewed_by", ""), "generation_id": previous.get("generation_id", ""),
+            "saved_at": time.time(), "from_ai_map": upload.filename}})
+    return jsonify(decided=len(result["fields"]), unknown=result["unknown"], unclear=result["unclear"], missing=result["missing"])
 
 
 def save_draft(kind, owner_kind, owner_id):
@@ -541,13 +609,11 @@ def create_job():
                "preflight": report, "reviewed_queries": report["reviewed_queries"], "created_at": time.time()}
         storage.put(connection, "job", job)
     try:
-        # Pass an already-held lease into the child, covering imports and slow startup too.
-        with (folder / "worker.lock").open("a") as lease, (folder / "training.log").open("xb") as log:
-            fcntl.flock(lease, fcntl.LOCK_EX)
-            subprocess.Popen([sys.executable, "-m", "app.training_worker", str(storage.root), key, str(lease.fileno())],
+        with (folder / "training.log").open("xb") as log:
+            subprocess.Popen([sys.executable, "-m", "app.training_worker", str(storage.root), key],
                              cwd=Path(__file__).resolve().parents[1], stdout=log, stderr=log,
-                             pass_fds=(lease.fileno(),), start_new_session=True,
-                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"},
+                             **detached_process_options())
     except Exception:
         with storage.transaction() as connection:
             job.update(status="failed", error="Could not start the training process. Check server storage permissions.", finished_at=time.time())

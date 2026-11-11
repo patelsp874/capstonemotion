@@ -159,7 +159,7 @@ def main(family, gold_path=None):
     except NotEnoughExamples as exc:
         raise SystemExit(str(exc))
     path = derived_path(cfg, cfg["calibration"]["path"])
-    path.write_text(json.dumps(fitted, indent=2) + "\n")
+    path.write_text(json.dumps(fitted, indent=2) + "\n", encoding="utf-8")
 
     print("%s: %d examples, %d correct" % (cfg["family_name"], fitted["examples"], fitted["correct"]))
     print("error before and after: %s" % fitted["cross_validated"])

@@ -22,15 +22,11 @@ from .gold import ner_dir
 from .train import cli_family, load_config
 
 REQUIRED = ("config.json", "labels.json", "tokenizer.json")
-CHUNK = 1 << 20
 
 
 def _digest(path):
-    sha = hashlib.sha256()
     with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(CHUNK), b""):
-            sha.update(block)
-    return sha.hexdigest()
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def _unpack(archive, into):

@@ -92,7 +92,7 @@ class Calibrator:
     def load(cls, cfg):
         relative = cfg.get("calibration", {}).get("path")
         path = derived_path(cfg, relative) if relative else None
-        fitted = json.loads(path.read_text()) if path and path.exists() else None
+        fitted = json.loads(path.read_text(encoding="utf-8")) if path and path.exists() else None
         if fitted and (fitted.get("features") != FEATURES
                        or fitted.get("family", cfg["family_name"]) != cfg["family_name"]):
             fitted = None

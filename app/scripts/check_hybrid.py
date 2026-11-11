@@ -26,12 +26,12 @@ def main():
         for query in args.query:
             print(json.dumps(backend.predict(query), ensure_ascii=False))
         return
-    cases = json.loads(args.cases.read_text())
+    cases = json.loads(args.cases.read_text(encoding="utf-8"))
     results = [{'id': case['id'], 'result': backend.predict(case['query'])} for case in cases]
     report = {'kind': 'engineering behavior checks; not held-out accuracy',
               'cases_sha256': hashlib.sha256(args.cases.read_bytes()).hexdigest(),
               'runtime_sha256': hashlib.sha256((args.runtime_dir / 'runtime.json').read_bytes()).hexdigest(),
-              'serving_source_sha256': {str(path.relative_to(APP_ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+              'serving_source_sha256': {path.relative_to(APP_ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                                         for path in sorted((APP_ROOT / 'app/extractor').glob('*.py'))
                                         if path.is_file()},
               'adapter_sha256': hashlib.sha256((APP_ROOT / 'app/hybrid_backend.py').read_bytes()).hexdigest(),

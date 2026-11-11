@@ -1,7 +1,6 @@
 """Extract attribute assertions from a free-text query. spaCy PhraseMatcher over the artifact."""
 import bisect
 import json
-import math
 import re
 import sys
 import threading
@@ -15,7 +14,7 @@ try:
     from rapidfuzz import process
     from rapidfuzz.distance import OSA
 except ModuleNotFoundError as exc:
-    raise SystemExit("Missing dependency: %s\nRun: ./.venv/bin/pip install -r requirements.txt"
+    raise SystemExit("Missing dependency: %s\nRun: python -m pip install -r requirements.txt"
                      % exc.name) from None
 from spacy.matcher import PhraseMatcher
 from spacy.util import filter_spans
@@ -93,7 +92,7 @@ class Rules:
                 "    python -m app.extractor.train --family %s"
                 % (self.family, artifact, self.family))
         self.dict = load_dictionary(self.cfg)
-        self.model = json.loads(artifact.read_text())
+        self.model = json.loads(artifact.read_text(encoding="utf-8"))
         self.forms = self._rekeyed(self.model["forms"])
         self.cues = self.model["cues"]
         self.header_words = {}
@@ -198,14 +197,6 @@ class Rules:
                 negated.add(start)
                 cursor, previous_key = end, key
         return negated
-
-    def _support(self, total):
-        """Confidence ceiling: how much evidence stands behind a form at all."""
-        saturation = math.log10(self.scoring["evidence_saturates_at"])
-        reached = min(1.0, math.log10(1 + total) / saturation)
-        return min(self.scoring["confidence_ceiling"],
-                   self.scoring["confidence_floor"] + self.scoring["confidence_span"] * reached)
-
 
     def _same_measurement(self, quantity):
         if not self.cfg["measure_matching"]:

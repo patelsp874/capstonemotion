@@ -12,7 +12,7 @@ from test_hybrid_runtime_core import seed, refresh_inventory, write_json
 
 def policy_runtime(tmp_path, **policy):
     root = seed(tmp_path)
-    config = json.loads((root / 'extractor.json').read_text())
+    config = json.loads((root / 'extractor.json').read_text(encoding="utf-8"))
     config['families']['same']['model'] = policy
     write_json(root / 'extractor.json', config)
     refresh_inventory(root)
@@ -22,7 +22,7 @@ def policy_runtime(tmp_path, **policy):
 def test_deferred_model_steers_catalog_candidates_without_replacing_evidence(tmp_path, monkeypatch):
     root = policy_runtime(tmp_path, defer_to_catalog=True)
     path = root / 'derived/same/model.json'
-    artifact = json.loads(path.read_text())
+    artifact = json.loads(path.read_text(encoding="utf-8"))
     artifact['forms']['red']['attrs'] = {'Color': 100, 'Coating': 40}
     artifact['attributes'].append('Coating')
     write_json(path, artifact)
@@ -54,7 +54,7 @@ def test_deferred_model_refuses_uncatalogued_values_but_keeps_reviewed_values(tm
     with use_runtime(root / 'extractor.json'):
         result = extract_hybrid.engine('same').extract('mauve gloves')
     assert result['assertions'] == []
-    config = json.loads((root / 'extractor.json').read_text())
+    config = json.loads((root / 'extractor.json').read_text(encoding="utf-8"))
     config['families']['same']['reviewed_values_path'] = 'derived/same/reviewed-values.json'
     write_json(root / 'derived/same/reviewed-values.json', {
         'format_version': 1, 'attributes': {'Color': {'mauve': {'values': ['Mauve'], 'sources': []}}}, 'roles': {}})
@@ -130,7 +130,7 @@ def preparation_source(tmp_path):
     for name in ['config.json', 'tokenizer.json', 'model.safetensors']:
         path = extractor / 'derived/ner' / name
         path.parent.mkdir(exist_ok=True)
-        path.write_text('{}')
+        path.write_text('{}', encoding="utf-8")
     return source
 
 
@@ -138,7 +138,7 @@ def test_runtime_preparation_keeps_optional_bearing_gold_metadata_without_model(
     source = preparation_source(tmp_path)
     output = tmp_path / 'runtime'
     report = prepare(source, output)
-    config = json.loads((output / 'extractor.json').read_text())
+    config = json.loads((output / 'extractor.json').read_text(encoding="utf-8"))
     assert report['models'] == {'Gloves': True, 'Ball Bearings': False}
     assert config['families']['bearings']['ner_path'] is None
     assert config['families']['bearings']['gold']['base_model'] == 'distilbert-base-uncased'
@@ -157,7 +157,7 @@ def test_runtime_preparation_still_requires_historical_glove_checkpoint(tmp_path
 def test_runtime_preparation_rejects_missing_explicit_bearing_checkpoint(tmp_path):
     source = preparation_source(tmp_path)
     path = source / 'app/app/extractor/config.json'
-    config = json.loads(path.read_text())
+    config = json.loads(path.read_text(encoding="utf-8"))
     config['families']['bearings']['ner_path'] = 'derived/bearings/ner'
     write_json(path, config)
     with pytest.raises(ValueError, match='historical model is missing for Ball Bearings'):
@@ -168,11 +168,11 @@ def test_runtime_preparation_rejects_missing_explicit_bearing_checkpoint(tmp_pat
 def test_steering_never_promotes_weak_catalogue_alternative_to_accepted(tmp_path, monkeypatch, top_k):
     root = policy_runtime(tmp_path, defer_to_catalog=True)
     config_path = root / 'extractor.json'
-    config = json.loads(config_path.read_text())
+    config = json.loads(config_path.read_text(encoding="utf-8"))
     config['top_k'] = top_k
     write_json(config_path, config)
     path = root / 'derived/same/model.json'
-    artifact = json.loads(path.read_text())
+    artifact = json.loads(path.read_text(encoding="utf-8"))
     artifact['forms']['red']['attrs'] = {'Color': 1000, 'Coating': 10}
     artifact['attributes'].append('Coating')
     write_json(path, artifact)

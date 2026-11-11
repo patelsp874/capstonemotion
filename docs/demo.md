@@ -6,13 +6,12 @@ The Flask app serves the existing query testing page at `/demo`. Its JavaScript 
 
 The current trusted model covers Gloves, Ball Bearings, Industrial Hoses, and AC Motors, trained from 1,019 consolidated human-reviewed queries. The approved dictionaries are checked against the training manifest and model labels before serving.
 
-## Start tomorrow's demo on this Mac
+## Start the older category demo
 
-From the repository's `app/` directory, use the existing Capstone Code environment; no installation is needed on this Mac:
+The current app starts with **Start Hybrid Demo.command** on a Mac or **Start Hybrid Demo.bat** on Windows. To run this older category demo instead, activate your environment and run this from the repository's `app/` directory:
 
 ```sh
-cd "/Users/luketedford/Documents/Capstone Code/attributeextractor/app"
-"/Users/luketedford/Documents/Capstone Code/.venv/bin/python" start_demo.py
+python start_demo.py
 ```
 
 Open `http://127.0.0.1:8080/demo`. Stop with Control-C. Use `--port 8081` if necessary. The launcher verifies the runtime before opening its listener and binds only to localhost.
@@ -33,10 +32,12 @@ Python 3.12 matches the current model and Docker image. Use an isolated environm
 
 ```sh
 cd /path/to/attributeextractor/app
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/python scripts/prepare_demo.py --source "/path/to/Capstone Project"
-.venv/bin/python start_demo.py
+python -m venv .venv
+# Mac: source .venv/bin/activate
+# Windows: .venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
+python scripts/prepare_demo.py --source "/path/to/Capstone Project"
+python start_demo.py
 ```
 
 Production/runtime installation uses `requirements.txt`. Development adds only pytest and Ruff. The existing Flask, Gunicorn, SQLAlchemy, and PyMySQL versions are retained. openpyxl, scikit-learn, joblib, NumPy, and SciPy support the imported pipeline and current serialized model. There is no Torch, Transformers, spaCy, pandas, English language model, or RapidFuzz in the serving dependency set. `requirements-legacy.txt` is optional historical offline tooling only.

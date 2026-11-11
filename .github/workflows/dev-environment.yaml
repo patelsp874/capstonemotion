@@ -1,0 +1,123 @@
+name: dev-environment
+
+on:
+  push:
+    branches: [devops/dev-environment]
+    paths-ignore: ["docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-environment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render the platform dev overlay and the proposed overlay
+        run: |
+          kubectl version --client
+          kubectl kustomize .devops/chart/overlays/dev > platform-dev.yaml
+          kubectl kustomize deploy/dev > proposed-dev.yaml
+          diff -u platform-dev.yaml proposed-dev.yaml || true
+          grep -q "kind: PersistentVolumeClaim" proposed-dev.yaml
+          grep -q "type: Recreate" proposed-dev.yaml
+          grep -q "harbor.capstone.uamishub.com/motion/attributeextractor-weights" proposed-dev.yaml
+          grep -q "harbor.capstone.uamishub.com/motion/attributeextractor-model" proposed-dev.yaml
+          grep -q "name: attributeextractor-model" proposed-dev.yaml
+          grep -A1 "name: CAPSTONE_MODEL_URL" proposed-dev.yaml | grep -q "value: http://attributeextractor-model"
+          ! grep -B2 -A12 "name: runtime$" proposed-dev.yaml | grep -q "attributeextractor-weights"
+
+  model-service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the model service image
+        run: docker build -t attributeextractor-model:ci deploy/model-space
+      - name: Start it the way the dev overlay runs it, without weights
+        run: |
+          docker image ls attributeextractor-model:ci
+          docker run -d --name model --read-only --tmpfs /tmp --tmpfs /models --user 1000:1000 \
+            -e WEIGHTS_DIR=/models -e FAMILIES= -e HF_HOME=/tmp/huggingface -e MODEL_TOKEN=ci-token \
+            -p 7860:7860 attributeextractor-model:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:7860/health && break; sleep 2; done
+          echo
+          docker logs model 2>&1 | tail -20
+          test "$(curl -sS http://127.0.0.1:7860/health)" = '{"families":[]}'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:7860/predict)" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Authorization: Bearer ci-token' -H 'Content-Type: application/json' -d '{"query":"red gloves","family":"gloves"}' http://127.0.0.1:7860/predict)" = 400
+          docker stats --no-stream model
+
+  kaniko:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [main, branch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Choose the Dockerfile to build
+        run: |
+          if [ "${{ matrix.variant }}" = main ]; then
+            git show origin/main:app/Dockerfile | sed 's#harbor.capstone.uamishub.com/base-images/library/python:3.12-slim#python:3.12-slim#' > app/Dockerfile.ci
+          else
+            cp app/Dockerfile app/Dockerfile.ci
+          fi
+          grep -nE '^(ARG|FROM|RUN|COPY)' app/Dockerfile.ci
+          df -h / "$RUNNER_TEMP"
+      - name: Build with the platform Kaniko version and record peak memory
+        run: |
+          docker run --name kaniko -v "$PWD/app:/workspace" -v "$RUNNER_TEMP:/out" \
+            --entrypoint /busybox/sh gcr.io/kaniko-project/executor:v1.23.2-debug -c '
+              start=$(date +%s)
+              /kaniko/executor --context=dir:///workspace --dockerfile=Dockerfile.ci \
+                --build-arg PYTHON_IMAGE=python:3.12-slim \
+                --destination=attributeextractor-app:ci --no-push --tar-path=/out/image.tar \
+                --reproducible --verbosity=info
+              rc=$?
+              echo "RESULT kaniko_seconds=$(( $(date +%s) - start ))"
+              echo "RESULT cgroup_memory_peak_mib=$(( $(cat /sys/fs/cgroup/memory.peak) / 1048576 ))"
+              exit $rc'
+          ls -la "$RUNNER_TEMP/image.tar"
+          echo "RESULT image_tar_mib=$(( $(stat -c %s "$RUNNER_TEMP/image.tar") / 1048576 ))"
+      - name: Inspect the image
+        run: |
+          docker load -i "$RUNNER_TEMP/image.tar"
+          docker image ls attributeextractor-app:ci
+          docker history --no-trunc --format '{{.Size}}\t{{.CreatedBy}}' attributeextractor-app:ci | cut -c1-160
+          docker run --rm --entrypoint sh attributeextractor-app:ci -c 'du -sh /opt/venv /opt/venv/lib/python3.12/site-packages/torch /app 2>/dev/null; ls -ld /var/lib/attributeextractor'
+      - name: Start the image the way the platform chart runs it
+        run: |
+          docker volume create workflow
+          docker volume create runtime
+          if [ "${{ matrix.variant }}" = branch ]; then
+            docker run --rm --user 0 -v runtime:/runtime --entrypoint chown attributeextractor-app:ci 65532:65532 /runtime
+            docker run --rm --read-only --tmpfs /tmp --user 65532:65532 -v runtime:/runtime \
+              -e CAPSTONE_MODEL_URL=http://127.0.0.1:9 attributeextractor-app:ci \
+              sh -c 'test -f /runtime/hybrid-demo/runtime.json || python scripts/prepare_hybrid.py --source /app --output /runtime/hybrid-demo'
+          fi
+          docker run -d --name app --read-only --tmpfs /tmp --user 65532:65532 \
+            -e CAPSTONE_MODEL_URL=http://127.0.0.1:9 -e CAPSTONE_MODEL_WAIT_SECONDS=5 \
+            -v runtime:/app/instance:ro -v workflow:/var/lib/attributeextractor -p 8080:8080 attributeextractor-app:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 2; done
+          echo
+          curl -sS --max-time 120 -w '\nHTTP %{http_code}\n' http://127.0.0.1:8080/api/extract/health | tee health.txt || true
+          curl -sS --max-time 120 -H 'Content-Type: application/json' -d '{"query":"red nitrile gloves size 9"}' http://127.0.0.1:8080/api/extract | cut -c1-600 || true
+          echo
+          docker stats --no-stream app
+          docker logs app 2>&1 | tail -20
+          curl -fsS http://127.0.0.1:8080/healthz
+          if [ "${{ matrix.variant }}" = branch ]; then
+            grep -q "HTTP 200" health.txt
+            grep -q '"status":"unreachable"' health.txt
+            grep -q "catalog fallback" health.txt
+          fi

@@ -46,7 +46,7 @@ def test_export_writes_a_checked_folder_and_a_matching_zip(tmp_path, monkeypatch
     [path] = manifests(tmp_path / "exports")
     assert str(path.parent) == result["folder"]
     assert path.parent.parent.name == "synthetic-gloves"
-    manifest = json.loads(path.read_text())
+    manifest = json.loads(path.read_text(encoding="utf-8"))
     assert manifest["category"] == "Synthetic Gloves"
     assert manifest["reviewers"] == ["Synthetic Test Reviewer"]
     assert manifest["counts"]["eligible"] == 4
@@ -81,7 +81,7 @@ def test_exporting_a_batch_again_replaces_it(tmp_path, monkeypatch):
     team_export(client, batch)
 
     [path] = manifests(tmp_path / "exports")
-    assert json.loads(path.read_text())["counts"]["eligible"] == 3
+    assert json.loads(path.read_text(encoding="utf-8"))["counts"]["eligible"] == 3
 
 
 def test_two_laptops_share_by_push_and_zip_then_train_one_model(tmp_path, monkeypatch, tiny_checkpoint):  # noqa: F811
@@ -107,7 +107,7 @@ def test_two_laptops_share_by_push_and_zip_then_train_one_model(tmp_path, monkey
 
     output = tmp_path / "merged-runtime"
     train_candidate(resolved, output)
-    registry = json.loads((output / "runtime.json").read_text())
+    registry = json.loads((output / "runtime.json").read_text(encoding="utf-8"))
     assert sorted(item["name"] for item in registry["categories"]) == ["Synthetic Bearings", "Synthetic Gloves"]
 
 
@@ -136,10 +136,10 @@ def test_different_dictionaries_for_one_category_are_refused(tmp_path, monkeypat
     [path] = manifests(tmp_path / "exports")
     other = path.parent.parent / "other-laptop"
     shutil.copytree(path.parent, other)
-    (other / "dictionary.json").write_text('["Different"]')
-    manifest = json.loads((other / MANIFEST).read_text())
+    (other / "dictionary.json").write_text('["Different"]', encoding="utf-8")
+    manifest = json.loads((other / MANIFEST).read_text(encoding="utf-8"))
     manifest["files"]["dictionary.json"] = digest(other / "dictionary.json")
-    (other / MANIFEST).write_text(json.dumps(manifest))
+    (other / MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="different approved dictionaries"):
         training_config(tmp_path / "exports")
 
@@ -156,5 +156,5 @@ def test_command_writes_a_config_the_trainer_can_read(tmp_path, monkeypatch, cap
     monkeypatch.setattr("sys.argv", ["review_exports", "--exports", str(tmp_path / "exports"), "--output", str(output)])
     main()
     assert "Synthetic Gloves: 1 export(s)" in capsys.readouterr().out
-    resolved = resolve_inputs(json.loads(output.read_text()), output.parent)
+    resolved = resolve_inputs(json.loads(output.read_text(encoding="utf-8")), output.parent)
     assert resolved["categories"][0]["name"] == "Synthetic Gloves"
