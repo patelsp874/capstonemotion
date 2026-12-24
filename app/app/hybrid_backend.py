@@ -1,6 +1,8 @@
 """Validated, immutable serving bundles for the catalog-backed DistilBERT hybrid."""
 from __future__ import annotations
 
+from collections import OrderedDict
+import copy
 import json
 from pathlib import Path
 from threading import Lock
@@ -12,6 +14,8 @@ SCORE_NOTE = "Model and catalog scores are evidence scores; calibration does not
 REQUESTS = {"eq": "Wanted", "ne": "Excluded", "ge": "At least", "le": "At most",
             "gt": "More than", "lt": "Less than", "between": "Between"}
 ROLE_NAMES = {"CATEGORY": "PRODUCT_TYPE", "IDENTIFIER": "PART_NUMBER"}
+MAX_CACHED_ANSWERS = 512
+CLOUD_DOWN = "cloud model service did not answer"
 
 
 class HybridBackend:
@@ -21,6 +25,8 @@ class HybridBackend:
         self._registry = None
         self._config_path = None
         self._models = {}
+        self._answers = OrderedDict()
+        self._answers_lock = Lock()
 
     def _load(self):
         from query_pipeline.workbooks import load_dictionary
@@ -162,6 +168,21 @@ class HybridBackend:
         return result
 
     def predict(self, query):
+        # A runtime is immutable, so the same query always gets the same answer. An answer
+        # made while the cloud model was unreachable is not kept, so a later try can recover.
+        with self._answers_lock:
+            if query in self._answers:
+                self._answers.move_to_end(query)
+                return copy.deepcopy(self._answers[query])
+        result = self._predict(query)
+        if not any(CLOUD_DOWN in (item.get("reason") or "") for item in result["review_candidates"]):
+            with self._answers_lock:
+                self._answers[query] = copy.deepcopy(result)
+                while len(self._answers) > MAX_CACHED_ANSWERS:
+                    self._answers.popitem(last=False)
+        return result
+
+    def _predict(self, query):
         registry = self.bundle()
         from .extractor import extract_hybrid
         from .extractor.train import load_config, use_runtime

@@ -24,6 +24,7 @@ from .train import (artifact_path, canon, cli_family, derived_path, family_names
                     load_config, use_language, standard_quantity, unit_name, language)
 
 _brand_enabled = load_config()["brand"]["enabled"]
+MAX_CACHED_KEYS = 4096
 
 
 def set_brand_resolution(enabled):
@@ -43,6 +44,7 @@ def _skip(span, taken):
 class Engine:
     def __init__(self, family):
         self.rules = rules.for_family(family)
+        self._keys = {}
         self.cfg = self.rules.cfg
         self.family = self.rules.family
         self.attribute_labels = set(self.rules.model["attributes"]) | set(self.cfg.get("reviewed_attributes", []))
@@ -114,7 +116,16 @@ class Engine:
         return status(confidence, self.cfg)
 
     def _lookup_key(self, text):
-        return rules.key_of(rules.NLP(text))
+        # Parsing a span costs a spaCy pass and one query asks for the same spans many
+        # times. The key depends on the unit spellings in force, so they key the cache too.
+        cache_key = (id(language()), text)
+        key = self._keys.get(cache_key)
+        if key is None:
+            key = rules.key_of(rules.NLP(text))
+            if len(self._keys) >= MAX_CACHED_KEYS:
+                self._keys.clear()
+            self._keys[cache_key] = key
+        return key
 
     def _catalog_entry(self, text, attribute):
         """(key, display value, train rows, edits, form rows) for this text under this attribute."""

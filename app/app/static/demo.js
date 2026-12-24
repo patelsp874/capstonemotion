@@ -88,7 +88,8 @@
 
   function run(q) {
     $("go").disabled = true;
-    showMessage("Extracting…");
+    // Most answers arrive in a tenth of a second; saying "Extracting…" for those only flickers.
+    var slow = setTimeout(function () { showMessage("Extracting…"); }, 300);
     fetch("/api/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -106,6 +107,7 @@
         : "Extraction failed: " + err.message;
       showMessage(msg, true);
     }).finally(function () {
+      clearTimeout(slow);
       $("go").disabled = false;
     });
   }
